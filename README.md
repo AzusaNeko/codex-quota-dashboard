@@ -72,3 +72,5 @@ $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
 分叉项目应更换仓库地址、标识、安装目录和公钥，创建自己的仓库签名密钥 CODEX_QUOTA_RELEASE_KEY（Ed25519 PKCS#8 DER 的 Base64），并移除原项目专用的 1.3.x 迁移步骤。不要提交私钥。release-key.ps1 与 sign-release.cjs 仅用于旧版兼容。
 
 源码采用 MIT 许可证。安装包保留 Electron 和 Chromium 组件的许可证。
+
+若 GitHub 的 Apple 芯片运行器持续缺货，可在 Actions 手动运行时选择 cross_arm，或将仓库变量 QUOTA_CROSS_ARM_VERSION 设为目标版本号（例如 1.5.0）。仅在明确启用时使用 Intel Mac 交叉构建 ARM64 包，保留原架构 Electron、架构验证、签名、挂载和资源核对。界面测试在 Intel 运行，不能替代最终 ARM64 包在真机上的启动验证。其他版本默认仍使用原生运行器。

@@ -4,6 +4,11 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      cross_arm:
+        description: Build Apple Silicon on Intel if Apple runners are unavailable
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -50,7 +55,7 @@ jobs:
     needs: version
     if: needs.version.outputs.build == 'true'
     name: Build ${{ matrix.target }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ (matrix.target == 'mac-arm64' && (inputs.cross_arm || vars.QUOTA_CROSS_ARM_VERSION == needs.version.outputs.version)) && 'macos-26-intel' || matrix.os }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -84,8 +89,10 @@ jobs:
           if ((Get-Content "$ui/package.json" -Raw | ConvertFrom-Json).version -ne $env:VERSION) {throw 'Wrong installed version'}
           node --check "$ui/renderer.js"
           node -e "require(process.argv[1])" "$ui/updates.cjs"
-      - name: Native Mac build, window smoke test, signature and DMG checks
+      - name: Mac build, window smoke test, signature and DMG checks
         if: runner.os == 'macOS'
+        env:
+          QUOTA_CROSS_BUILD: ${{ (inputs.cross_arm || vars.QUOTA_CROSS_ARM_VERSION == needs.version.outputs.version) && 'yes' || 'no' }}
         run: bash build-mac.sh ${{ matrix.arch }}
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:

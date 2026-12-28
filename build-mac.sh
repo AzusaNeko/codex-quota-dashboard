@@ -1,15 +1,19 @@
 #!/bin/bash
-# Build a native Electron DMG on a matching macOS host.
+# Build a native Electron DMG. Cross builds require explicit opt-in.
 set -euo pipefail
 cd "$(dirname "$0")"
-arch=$(node -p 'process.arch')
+host=$(node -p 'process.arch')
+arch="${1:-$host}"
+if [[ "$host" != "$arch" ]]; then
+  [[ "$host" == x64 && "$arch" == arm64 && "${QUOTA_CROSS_BUILD:-}" == yes ]] || exit 1
+fi
 case "$arch" in
  arm64) sha=fe3cac8cbfd9ba1739fac6c69166cf30848741f93cbe251d800ae6ef7cebb64b ;;
  x64) sha=4fd0f1826660a94216a0633600a3c3e2cd87ee9e4bc6f0e1edf717ad8e30c10b ;;
  *) echo "Unsupported Mac architecture"; exit 1 ;;
 esac
 [[ "$(uname -s)" == Darwin ]]
-[[ "$arch" == "${1:-$arch}" ]]
+
 version=$(node -p 'require("./package.json").version')
 mkdir -p dist
 work=$(mktemp -d "$PWD/dist/tmp.XXXXXX")
@@ -33,7 +37,15 @@ export QUOTA_OFFLINE=1
 export CODEX_HOME="$work/fixtures"
 export QUOTA_CACHE="$work/fixture-cache"
 export QUOTA_UI="$work/ui"
-python3 - "$work/Electron.app/Contents/MacOS/Electron" "$PWD/smoke-desktop.cjs" <<'PY'
+runtime="$work/Electron.app/Contents/MacOS/Electron"
+if [[ "$arch" != "$host" ]]; then
+  echo 'ARM64 build on an Intel host. Run identical JavaScript on the native test runtime.'
+  curl -Lf --connect-timeout 20 --max-time 180 --retry 3 --retry-all-errors 'https://github.com/electron/electron/releases/download/v43.4.1/electron-v43.4.1-darwin-x64.zip' -o "$work/test-runtime.zip"
+  echo "4fd0f1826660a94216a0633600a3c3e2cd87ee9e4bc6f0e1edf717ad8e30c10b  $work/test-runtime.zip" | shasum -a 256 -c -
+  ditto -x -k "$work/test-runtime.zip" "$work/host"
+  runtime="$work/host/Electron.app/Contents/MacOS/Electron"
+fi
+python3 - "$runtime" "$PWD/smoke-desktop.cjs" <<'PY'
 import subprocess,sys
 subprocess.run(sys.argv[1:],timeout=90,check=True)
 PY
@@ -73,6 +85,15 @@ codesign --verify --deep --strict "$mount/Codex Quota.app"
 test -x "$mount/Codex Quota.app/Contents/MacOS/CodexQuota"
 test -f "$mount/Codex Quota.app/Contents/Resources/app/main.cjs"
 test -L "$mount/Applications"
+mounted="$mount/Codex Quota.app/Contents"
+lipo "$mounted/MacOS/CodexQuota" -verify_arch "$expected"
+lipo "$mounted/Frameworks/Electron Framework.framework/Electron Framework" -verify_arch "$expected"
+diff -qr "$ui" "$mounted/Resources/app"
+if [[ "$arch" != "$host" ]]; then
+  echo "PASS: cross-built $arch DMG has verified architecture, code signature and exact tested resources. No native launch on $host."
+  shasum -a 256 "$dmg"
+  exit 0
+fi
 # Start the actual signed app from the mounted image, with the local synthetic session.
 export QUOTA_CACHE="$work/packaged-cache"
 echo "Checking signed $arch app with isolated offline data"
