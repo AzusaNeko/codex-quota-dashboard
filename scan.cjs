@@ -4,11 +4,11 @@ const {createHash}=require('node:crypto');
 const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,20);
 const {isMainThread,parentPort,workerData}=require('node:worker_threads');
 const os=require('node:os');
-const cacheDir=()=>process.env.QUOTA_CACHE||path.join(process.platform==='darwin'?path.join(os.homedir(),'Library','Caches'):process.env.LOCALAPPDATA||os.tmpdir(),'QuotaLocal','v1');
+const cacheDir=()=>process.env.QUOTA_CACHE||path.join(process.platform==='darwin'?path.join(os.homedir(),'Library','Caches'):process.env.LOCALAPPDATA||os.tmpdir(),'QuotaLocal','v2');
 function indexFile(file){
   let buf=fs.readFileSync(file);
   if(file.endsWith('.zst'))buf=zlib.zstdDecompressSync(buf);
-  let account='unknown',model='unknown',previous=null,start=0,errors=0;
+  let account='unknown',user='',initialKind='',model='unknown',previous=null,start=0,errors=0;
   const events=[];
   for(let i=0,j;i<buf.length;i=j+1){
     j=buf.indexOf(10,i); if(j<0)j=buf.length;
@@ -19,6 +19,8 @@ function indexFile(file){
     if(!a||!Number.isFinite(t))continue;
     if(line.type==='session_meta'){
       account=a.creator_account_id?hash(String(a.creator_account_id)):'unknown';
+      user=a.creator_user_id?hash('user:'+a.creator_user_id):'';
+      initialKind='';
       start=Date.parse(a.timestamp)||0; continue;
     }
     if(line.type==='turn_context'){
@@ -37,7 +39,14 @@ function indexFile(file){
         tokens=[total,i,c,o,u.reasoning_output_tokens||0];
       }else errors++;
     }
-    if(valid||tokens)events.push([t,account,model,valid?plan:'',valid?w.resets_at:0,valid?w.used_percent:null,tokens]);
+    if(valid||tokens){
+      const current=[limits.account_id,limits.accountId,a.account_id,a.accountId].find(v=>typeof v==='string'&&v.trim());
+      const kind=valid&&plan?(['team','business','enterprise'].includes(plan)?'team':'personal'):'';
+      if(!initialKind&&kind)initialKind=kind;
+      const switched=!!kind&&initialKind!==kind;
+      events.push([t,current?hash(current):account,model,valid?plan:'',valid?w.resets_at:0,valid?w.used_percent:null,tokens,
+        {user,switched,explicit:!!current}]);
+    }
   }
   return {events,errors};
 }

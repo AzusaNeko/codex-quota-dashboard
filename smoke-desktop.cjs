@@ -31,6 +31,15 @@ app.whenReady().then(async()=>{
  while(!await dash("document.querySelector('tbody tr')!==null"))await pause(200);
  const widget=find('float.html');
  assert(widget.isAlwaysOnTop());
+ await dash("document.getElementById('manageGroups').click()");
+ assert(await dash("!!document.getElementById('workspaceForm')&&document.getElementById('inferTeam').checked"));
+ await dash("document.getElementById('close').click()");
+ await bar("document.getElementById('minimize').click()");
+ while(widget.isVisible())await pause(100);
+ app.emit('second-instance',{},[]);
+ while(!widget.isVisible())await pause(100);
+ assert(widget.isAlwaysOnTop());
+ console.log('PASS: account preferences, minimize to menu bar, restore and keep pin');
  widget.setAlwaysOnTop(false);
  await dash("changeOption('read')");
  assert(await dash("document.getElementById('foldLabel').textContent==='恢复置顶'"));

@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld('quotaDesktop',Object.freeze({
   options:(action,value)=>ipcRenderer.invoke('desktop:options',action,value),
   changed:callback=>ipcRenderer.on('desktop:info',(_e,info)=>callback(info)),
   fold:()=>ipcRenderer.send('dashboard:fold'),
-  select:(owner,fx)=>ipcRenderer.send('dashboard:select',owner,fx),
+  select:(owner,fx,split)=>ipcRenderer.send('dashboard:select',owner,fx,split),
   command:handler=>ipcRenderer.on('dashboard:command',(_e,cmd)=>handler(cmd)),
   read:force=>ipcRenderer.invoke('quota:read',force===true),
   save:csv=>ipcRenderer.invoke('quota:export',csv)

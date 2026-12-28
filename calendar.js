@@ -70,7 +70,7 @@ window.quotaDesktop.command(name=>{
 });
 function syncBar(){
  const r=list()[0];
- window.quotaDesktop.select(r?.owner||'',fx);
+ window.quotaDesktop.select(r?.owner||'',fx,workspacePicker.split());
  if(wantCalendar){wantCalendar=false;openCalendar(true)}
  else if(calendarOpen&&$('modal').open)paintCalendar();
 }

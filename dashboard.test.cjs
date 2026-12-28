@@ -220,3 +220,64 @@ test('Signal transport is a bounded anonymous GET to the exact HTTPS endpoint',a
  await assert.rejects(getFeed(async()=>new Response('html')));
  await assert.rejects(getFeed(async()=>res({...current,pad:' '.repeat(1024*1024)})));
 });
+
+function accountRows(id,switched,options={}){
+ return [10,12,14,15].map((pc,i)=>[
+  origin+30000*i+(switched?5000:0),id,'gpt-6.3-astra',options.plan||'team',origin/1000+604800+(options.offset||0),pc,
+  [120*(i+1)+(switched?2000:0),100,50,20,0],
+  {user:options.user||'test-user',switched,explicit:options.explicit||false}
+ ]);
+}
+test('Team fragments from switched sessions merge conservatively and preserve original groups',()=>{
+ const base=accountRows('work',false),fragment=accountRows('personal',true);
+ const rows=base.concat(fragment);
+ const d=summarize({rows,meta:{updated:origin+200000}});
+ assert.equal(d.accounts.length,1);
+ const r=d.accounts[0][0];assert(r.inferred);
+ assert.equal(r.tally.requests,8);assert.equal(r.tally.n,960);
+ assert.equal(d.originalTeams.length,2);
+ assert.equal(d.originalTeams.flat().reduce((s,x)=>s+x.tally.n,0),r.tally.n);
+ assert.equal(fragment[0][1],'personal');
+ const duplicate=summarize({rows:rows.concat([[...fragment[0]]]),meta:{}});
+ assert.equal(duplicate.accounts[0][0].tally.n,960);
+ assert.equal(duplicate.meta.duplicates,1);
+});
+test('Shared reset time alone, sparse overlap, other users, conflicting IDs and multiple anchors stay separate',()=>{
+ const base=accountRows('work',false);
+ for(const fragments of [
+  accountRows('other',false),accountRows('other',true,{offset:1}),
+  accountRows('other',true,{plan:'enterprise'}),accountRows('other',true,{user:'different'}),
+  accountRows('other',true,{explicit:true}),accountRows('other',true).slice(0,2),
+  accountRows('other',true).map(e=>[e[0]+300000,...e.slice(1)]),
+  accountRows('other',true).map(e=>e.slice(0,7)),
+  accountRows('other',true).concat(accountRows('another-team',false)),
+  accountRows('other',true).concat([[origin,'other','@official','team',origin/1000+604800,10,null]])
+ ]){
+   const d=summarize({rows:base.concat(fragments),meta:{}});
+   assert(d.accounts.length>=2);assert.equal(d.originalTeams.length,0);
+ }
+});
+test('Account switch evidence is scoped to a session, explicit per-call id wins and no raw ids reach cache',t=>{
+ const tmp=fs.mkdtempSync(path.join(process.env.QUOTA_TEST_DIR||os.tmpdir(),'quota-group-'));
+ t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+ const src=path.join(tmp,'case.jsonl');
+ const input=[{type:'session_meta',payload:{creator_user_id:'secret-user',creator_account_id:'secret-creator'}}];
+ for(const plan of ['prolite','team','team']){
+   input.push({type:'event_msg',payload:{type:'token_count',rate_limits:{
+     plan_type:plan,...(input.length===3?{account_id:'secret-active'}:{}),
+     primary:{used_percent:9,window_minutes:10080,resets_at:1800000000}
+   }}});
+ }
+ fs.writeFileSync(src,input.map(e=>JSON.stringify({timestamp:new Date(origin).toISOString(),...e})).join('\n'));
+ const events=require('./scan.cjs').indexFile(src).events;
+ assert.equal(events.length,3);assert(!events[0][7].switched);assert(events[1][7].switched);
+ assert(events[2][7].explicit);assert.notEqual(events[0][1],events[2][1]);
+ assert(!JSON.stringify(events).includes('secret-'));
+});
+test('Unknown-only windows never redefine the active personal plan',()=>{
+ const a=events(3),u=events(3).map(x=>[x[0]-86400000,x[1],x[2],'',x[4]-86400,x[5],null]);
+ const d=summarize({rows:a.concat(u),meta:{}});
+ assert.equal(d.accounts.length,2);
+ assert.deepEqual(d.accounts.map(g=>g[0].category),['personal','unknown']);
+ assert.notEqual(d.accounts[0][0].owner,d.accounts[1][0].owner);
+});

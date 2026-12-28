@@ -17,6 +17,7 @@ strip.addEventListener('lostpointercapture',()=>{
 });
 strip.ondblclick=e=>{if(!e.target.closest('button')&&!moved)bridge.action('show')};
 strip.oncontextmenu=e=>{e.preventDefault();bridge.action('menu')};
+$('minimize').onclick=()=>bridge.action('minimize');
 $('open').onclick=()=>bridge.action('show');$('date').onclick=()=>bridge.action('calendar');$('menu').onclick=()=>bridge.action('menu');
 $('signal').onclick=()=>bridge.action('signals');
 bridge.update(({r,plan,fx,error,signal})=>{

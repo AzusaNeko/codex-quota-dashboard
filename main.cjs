@@ -39,10 +39,18 @@ function startFeed(){
  pollTimer=setInterval(()=>{if(prefs.live!==false&&process.env.QUOTA_OFFLINE!=='1')client.read()},60000);pollTimer.unref();
 }
 function refresh(){news?.sync(true);if(prefs.live!==false&&process.env.QUOTA_OFFLINE!=='1')client?.read(true);updateApp()}
+let splitTeams=false;
+function selectedPeriod(){
+ const accounts=state.data?.accounts||[];
+ if(splitTeams){
+   const match=state.data?.originalTeams?.find(a=>a[0].owner===selected);
+   if(match)return match[0];
+ }
+ return accounts.find(a=>a[0].owner===selected)?.[0]||accounts.find(a=>a[0].category!=='unknown')?.[0]||accounts[0]?.[0];
+}
 function alerts(){
  if(prefs.alerts===false||leaving)return;
- const groups=state.data?.accounts||[];
- const r=groups.find(g=>g[0].owner===selected)?.[0]||groups[0]?.[0];
+ const r=selectedPeriod();
  if(!r)return;
  prefs.warned??={};
  const alert=alertFor(r,prefs.warned,Date.now());
@@ -118,7 +126,7 @@ function persist(){
 function position(reset=false){
  const candidate=Number.isInteger(prefs.x)&&Number.isInteger(prefs.y)&&!reset;
  const area=(candidate?screen.getDisplayNearestPoint({x:prefs.x,y:prefs.y}):screen.getPrimaryDisplay()).workArea;
- const width=Math.min(area.width-8,prefs.tibo===true?(prefs.compact?652:899):(prefs.compact?534:756)),height=prefs.compact?45:54;
+ const width=Math.min(area.width-8,prefs.tibo===true?(prefs.compact?697:956):(prefs.compact?579:813)),height=prefs.compact?45:54;
  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
  const x=clamp(candidate?prefs.x:area.x+area.width-width-20,area.x,area.x+area.width-width);
  const y=clamp(candidate?prefs.y:area.y+64,area.y,area.y+area.height-height);
@@ -126,8 +134,7 @@ function position(reset=false){
 }
 function barData(){
  if(!bar||bar.isDestroyed()||bar.webContents.isLoadingMainFrame())return;
- const groups=state.data?.accounts||[];
- const r=(groups.find(a=>a[0].owner===selected)||groups[0])?.[0];
+ const r=selectedPeriod();
  if(!r&&!state.data&&!state.error&&!news)return;
  const plan=({pro:'Pro 200',prolite:'Pro 100',team:'Team',business:'Business',plus:'Plus',pro_max:'Pro 500'})[r?.plan]||'Codex';
  const n=news?.state();
@@ -144,9 +151,22 @@ function setPinned(enabled){
  if(pinned()!==enabled)bar.setAlwaysOnTop(enabled);
  announce();
 }
+let minimizedToTray=false;
+function minimizeBar(){
+ if(leaving||!bar||bar.isDestroyed()||!tray||tray.isDestroyed())return;
+ minimizedToTray=true;
+ drag=null;
+ bar.hide();
+ if(main&&!main.isDestroyed())main.hide();
+}
+function restoreOrOpen(){
+ if(minimizedToTray)fold();
+ else expand();
+}
 function fold(){
  if(leaving||!bar||bar.isDestroyed())return;
  if(main&&!main.isDestroyed())main.hide();
+ minimizedToTray=false;
  bar.showInactive();barData();
 }
 function expand(cmd='show'){
@@ -155,6 +175,7 @@ function expand(cmd='show'){
  if(mac)app.show();
  if(main.isMinimized())main.restore();
  if(prefs.max&&!main.isMaximized())main.maximize();
+ minimizedToTray=false;
  main.show();main.focus();bar.hide();main.webContents.send('dashboard:command',cmd);
 }
 
@@ -232,7 +253,8 @@ function menu(){
  {label:'打开完整看板',click:()=>expand()},
  {label:'重置日历',click:()=>expand('calendar')},
  {label:'Tibo 重置消息',click:()=>expand('signals')},
- {label:'收起到悬浮条',click:fold},
+ {label:minimizedToTray?'恢复悬浮条':'收起到悬浮条',click:fold},
+ {label:mac?'最小化到菜单栏':'最小化到托盘',enabled:!minimizedToTray,click:minimizeBar},
  {type:'separator'},
  {label:'悬浮条置顶',type:'checkbox',checked:pinned(),click:item=>setPinned(item.checked)},
  {label:'紧凑模式',type:'checkbox',checked:!!prefs.compact,click:item=>{prefs.compact=item.checked;bar.setBounds(position());persist()}},
@@ -257,6 +279,7 @@ function makeBar(){
    if(bar.isDestroyed()||e.sender!==bar.webContents||e.senderFrame!==bar.webContents.mainFrame||e.senderFrame.url!==pathToFileURL(barPage).href)return;
    if(name==='ready')barData();
    if(name==='show'||name==='calendar'||name==='signals')expand(name);
+   if(name==='minimize')minimizeBar();
    if(name==='menu')menu().popup({window:bar});
    if(name==='down'){
      const pos=screen.getCursorScreenPoint(),[x,y]=bar.getPosition();
@@ -269,9 +292,9 @@ function makeBar(){
    }
    if(name==='up'&&drag){drag=null;persist()}
  });
- ipcMain.on('dashboard:select',(e,key,rate)=>{
+ ipcMain.on('dashboard:select',(e,key,rate,split)=>{
    verify(e);
-   if(typeof key==='string'&&key.length<40)selected=key;
+   if(typeof key==='string'&&key.length<40){selected=key;splitTeams=split===true}
    if(Number.isFinite(rate)&&rate>=.01&&rate<=1000)fx=rate;
    barData();
  });
@@ -279,7 +302,7 @@ function makeBar(){
  tray=new Tray(smallIcon);
  if(mac)bar.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:false});
  tray.setToolTip(title);
- tray.on('click',()=>main.isVisible()?fold():expand());
+ tray.on('click',()=>main.isVisible()?fold():restoreOrOpen());
  tray.on('right-click',()=>tray.popUpContextMenu(menu()));
  for(const name of ['display-removed','display-metrics-changed'])screen.on(name,()=>{if(!bar.isDestroyed())bar.setBounds(position())});
  setInterval(()=>{if(!state.busy&&Date.now()-(state.data?.meta.updated||0)>=60000)scan();barData()},15000).unref();
@@ -307,7 +330,7 @@ async function start(){
      {label:title,submenu:[{label:'打开看板',click:()=>expand()},{label:'重置日历',click:()=>expand('calendar')},{role:'hide'},{role:'quit'}]},
      {role:'editMenu'},{role:'windowMenu'}
    ]));
-   app.on('activate',()=>{if(ready)expand()});
+   app.on('activate',()=>{if(ready)restoreOrOpen()});
  }else Menu.setApplicationMenu(null);
  session.defaultSession.setPermissionRequestHandler((_w,_p,cb)=>cb(false));
  session.defaultSession.setPermissionCheckHandler(()=>false);
@@ -370,7 +393,7 @@ async function start(){
 }
 if(!app.requestSingleInstanceLock())app.quit();
 else {
- app.on('second-instance',(_e,args)=>{if(!args.includes('--autostart'))expand()});
+ app.on('second-instance',(_e,args)=>{if(!args.includes('--autostart'))restoreOrOpen()});
  app.on('before-quit',()=>{leaving=true;clearInterval(pollTimer);client?.close();news?.close();tray?.destroy()});
  app.on('window-all-closed',()=>{worker?.terminate();app.quit()});
  app.whenReady().then(start).catch(e=>{dialog.showErrorBox(title,'启动失败\n'+e.message);app.quit()});

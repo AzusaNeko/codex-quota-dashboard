@@ -72,11 +72,64 @@ function period(events,now=Date.now()){
  return {id:String(end),plan,start:exactEnd-week,end:exactEnd,first:first[0],last:last[0],from:first[5],pc:reading[5],source:reading[2]==='@official'?'official':'local',...info,
    tally,review,span,gaps,missed,reversals,est,sample,timeline,isolatedModels:[...isolatedModels],mixed,models:[...models],days:[...days]};
 }
-function summarize({rows,meta}){
- rows.sort((a,b)=>a[0]-b[0]);
- const seen=new Set(),known=new Map();let duplicates=0,unplaced=0;
+const teamPlan=p=>['team','business','enterprise'].includes(p);
+const kindOf=p=>!p||p==='unknown'?'unknown':teamPlan(p)?'team':'personal';
+const ownerOf=(key,kind)=>require('node:crypto').createHash('sha256').update(key+kind).digest('hex').slice(0,10);
+function order(a,b,meta){
+ const current=p=>Number(p[0].source==='official'&&p[0].lastOfficial===meta.feed?.at);
+ return current(b)-current(a)||b[0].last-a[0].last||a[0].owner.localeCompare(b[0].owner);
+}
+// A session creator can outlive a workspace switch. Reconcile only ambiguous
+// team fragments. A matching reset time alone is never proof of membership.
+function reconcile(rows){
+ const candidates=new Map(),confirmed=new Map();
  for(const e of rows){
-   const [t,ac,,,,,u]=e;
+   if(!e[4]||e[5]==null||!teamPlan(e[3]))continue;
+   const id=e[1],key=e[3]+'|'+e[4];
+   if(e[2]==='@official'||e[7]?.explicit){
+     if(!confirmed.has(e[3]))confirmed.set(e[3],[]);
+     confirmed.get(e[3]).push([e[4],id]);
+   }
+   if(e[2]==='@official')continue;
+   if(!candidates.has(key))candidates.set(key,new Map());
+   const groups=candidates.get(key);
+   if(!groups.has(id))groups.set(id,[]);
+   groups.get(id).push(e);
+ }
+ const mapping=new Map();
+ for(const byAccount of candidates.values()){
+   if(byAccount.size<2)continue;
+   const local=[...byAccount.entries()];
+   const [,,,plan,end]=local[0][1][0];
+   const fixed=new Set((confirmed.get(plan)||[]).filter(([time])=>Math.abs(time-end)<=120).map(([,id])=>id));
+   if(fixed.size>1)continue;
+   for(const [id,fragment] of local){
+     const user=fragment[0][7]?.user;
+     if(!user||id==='unknown'||fixed.has(id)||!fragment.every(e=>e[7]?.user===user&&e[7].switched&&!e[7].explicit))continue;
+     const anchors=local.filter(([key,a])=>key!==id&&key!=='unknown'&&(!fixed.size||fixed.has(key))&&
+       a.every(e=>e[7]?.user===user)&&a.some(e=>e[7].explicit||!e[7].switched));
+     if(anchors.length!==1)continue;
+     const [dest,anchor]=anchors[0],matches=new Set();
+     const times=new Map();
+     for(const x of anchor){
+       if(!times.has(x[5]))times.set(x[5],[]);
+       times.get(x[5]).push(x[0]);
+     }
+     for(const e of fragment){
+       if(e[5]>0&&e[5]<100&&times.get(e[5])?.some(t=>Math.abs(t-e[0])<=60000))matches.add(e[5]);
+       if(matches.size>=3)break;
+     }
+     if(matches.size>=3)for(const e of fragment)mapping.set(e,dest);
+   }
+ }
+ return mapping;
+}
+function groupRows(rows,meta,mapping){
+ const seen=new Set(),known=new Map();let duplicates=0,unplaced=0;
+ for(const event of rows){
+   const e=event.slice(0,7);
+   if(mapping.has(event)){e[1]=mapping.get(event);e[7]=true}
+   const [,ac,,,,,u]=e;
    if(u){
      const k=ac+'|'+u.join('|');
      if(seen.has(k)){e[6]=null;duplicates++}else seen.add(k);
@@ -84,20 +137,36 @@ function summarize({rows,meta}){
    if(!e[4]||e[5]===null){if(e[6])unplaced++;continue}
    if(!known.has(ac))known.set(ac,[]);
    const buckets=known.get(ac);
-   let b=buckets.findLast(x=>Math.abs(x[0][4]-e[4])<=120);
-   if(!b){b=[];buckets.push(b)}
-   b.push(e);
+   const kind=kindOf(e[3]);
+   let b=buckets.findLast(x=>Math.abs(x.rows[0][4]-e[4])<=120&&
+     (x.kind===kind||kind==='unknown'||x.kind==='unknown'));
+   if(!b){b={kind,rows:[]};buckets.push(b)}
+   if(b.kind==='unknown')b.kind=kind;
+   b.rows.push(e);
  }
  const accounts=[];
  for(const [key,list] of known){
-   const groups=Object.groupBy(list.map(b=>period(b,meta.updated||Date.now())),p=>['team','business','enterprise'].includes(p.plan)?'team':'personal');
-   for(const [kind,periods] of Object.entries(groups)){
-     for(const r of periods)r.owner=require('node:crypto').createHash('sha256').update(key+kind).digest('hex').slice(0,10);
+   const groups=Object.groupBy(list,b=>b.kind);
+   for(const [kind,buckets] of Object.entries(groups)){
+     const periods=buckets.map(b=>{
+       const r=period(b.rows,meta.updated||Date.now());
+       r.owner=ownerOf(key,kind);
+       r.category=kind;
+       r.inferred=b.rows.some(e=>e[7]===true);
+       return r;
+     });
      accounts.push(compare(periods.sort((a,b)=>b.start-a.start),meta.updated||Date.now()));
    }
  }
- accounts.sort((a,b)=>(Number(b[0].source==='official'&&b[0].lastOfficial===meta.feed?.at)-Number(a[0].source==='official'&&a[0].lastOfficial===meta.feed?.at))||b[0].last-a[0].last);
- // Only local labels and aggregates are exposed. Group labels are anonymous.
- return {meta:{...meta,duplicates,unplaced},accounts};
+ accounts.sort((a,b)=>order(a,b,meta));
+ return {accounts,duplicates,unplaced};
+}
+function summarize({rows,meta}){
+ const sorted=[...rows].sort((a,b)=>a[0]-b[0]);
+ const moves=reconcile(sorted);
+ const {accounts,duplicates,unplaced}=groupRows(sorted,meta,moves);
+ // Send only alternate aggregate rows. Raw identifiers never enter the UI.
+ const originalTeams=moves.size?groupRows(sorted,meta,new Map()).accounts.filter(a=>a[0].category==='team'):[];
+ return {meta:{...meta,duplicates,unplaced},accounts,originalTeams};
 }
 module.exports={summarize,period,cost};
