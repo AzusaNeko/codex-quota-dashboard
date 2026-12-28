@@ -105,11 +105,11 @@ try:
     for _ in range(80):
         if p.poll() is not None:
             raise RuntimeError(f"Early exit: {p.returncode}")
-        if any(len(json.loads(f.read_text()).get("events",[]))==6 for f in cache.glob("*.json")):
+        if any(len(json.loads(f.read_text()).get("events",[]))==12 for f in cache.glob("*.json")):
             break
         time.sleep(0.25)
     else:
-        raise RuntimeError("Packaged reader did not index the six test events")
+        raise RuntimeError("Packaged reader did not index all twelve test events")
     time.sleep(1)
     if p.poll() is not None:
         raise RuntimeError("App exited after indexing")

@@ -24,6 +24,22 @@ function period(events,now=Date.now()){
  const info=track(events,now);
  let idleIndex=0;
  const tally=make(),sample=make(),models=new Map(),timeline=[],days=new Map();
+ const isolatedModels=new Map();
+ let intervalModels=new Set(),mixed=0;
+ function accumulate(model,row){
+   add(part,row);
+   intervalModels.add(model);
+ }
+ function recordInterval(){
+   span++;add(sample,part);
+   const single=intervalModels.size===1;
+   if(!single)mixed++;
+   for(const name of intervalModels){
+     if(!isolatedModels.has(name))isolatedModels.set(name,{span:0,mixed:0,sample:make()});
+     const group=isolatedModels.get(name);
+     if(single){group.span++;add(group.sample,part)}else group.mixed++;
+   }
+ }
  let review=0,mark=null,part=make(),gaps=0,missed=0,span=0,reversals=0;
  for(const [t,,m,,,pc,u] of events){
    if(u){
@@ -43,18 +59,18 @@ function period(events,now=Date.now()){
      const interval=info.idle[idleIndex];
      const outside=interval&&interval.start<t&&interval.end>=t;
      const ok=!outside&&mark&&timeline.length>1&&delta===1&&t-mark.t<=3*3600000&&part.n>0;
-     if(ok){span++;add(sample,part)}
+     if(ok)recordInterval();
      else if(mark&&delta>0&&(timeline.length>1||delta>1)){gaps++;missed+=delta}
-     if(delta<0){reversals++;if(u&&m!=='codex-auto-review')add(part,cost(m,u));continue}
+     if(delta<0){reversals++;if(u&&m!=='codex-auto-review')accumulate(m,cost(m,u));continue}
      timeline.push({t,pc,valid:!!ok,delta:timeline.length===1&&delta===1?0:delta,n:part.n,official:m==='@official',idle:!!outside});
-     mark={t,pc};part=make();
+     mark={t,pc};part=make();intervalModels.clear();
    }
-   if(u&&m!=='codex-auto-review')add(part,cost(m,u));
+   if(u&&m!=='codex-auto-review')accumulate(m,cost(m,u));
  }
  const est=span>0?{level:span<5?'低':span<20?'中等':'较高',n:sample.n*100/span,usd:sample.unknown?null:sample.usd*100/span,write:sample.write*100/span}:null;
  const exactEnd=prefer?official[4]*1000:end;
  return {id:String(end),plan,start:exactEnd-week,end:exactEnd,first:first[0],last:last[0],from:first[5],pc:reading[5],source:reading[2]==='@official'?'official':'local',...info,
-   tally,review,span,gaps,missed,reversals,est,sample,timeline,models:[...models],days:[...days]};
+   tally,review,span,gaps,missed,reversals,est,sample,timeline,isolatedModels:[...isolatedModels],mixed,models:[...models],days:[...days]};
 }
 function summarize({rows,meta}){
  rows.sort((a,b)=>a[0]-b[0]);

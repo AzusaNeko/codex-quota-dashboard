@@ -55,6 +55,7 @@ $('modal').addEventListener('close',()=>{if(!$('modal').open)calendarOpen=false}
 $('calendar').onclick=()=>openCalendar(false);
 $('fold').onclick=()=>window.quotaDesktop.fold();
 window.quotaDesktop.command(name=>{
+ if($('modelCompare').open&&name!=='show')$('modelCompare').close();
  if($('modal').open){$('modal').close();calendarOpen=false}
  if(name==='updates')openUpdates();
  if(name==='calendar'){

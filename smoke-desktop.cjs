@@ -6,6 +6,15 @@ assert(root&&ui&&path.isAbsolute(root)&&path.isAbsolute(ui)&&root.endsWith('fixt
 fs.mkdirSync(path.join(root,'sessions'),{recursive:true});
 const data=[{type:'session_meta',payload:{creator_account_id:'demo'}},{type:'turn_context',payload:{model:'gpt-6.3-astra'}}];
 for(let i=0;i<6;i++)data.push({type:'event_msg',timestamp:new Date(Date.now()-(6-i)*60000).toISOString(),payload:{type:'token_count',info:{last_token_usage:{input_tokens:100,cached_input_tokens:50,output_tokens:20,total_tokens:120},total_token_usage:{total_tokens:120*(i+1)}},rate_limits:{plan_type:'pro',primary:{window_minutes:10080,resets_at:Math.floor(Date.now()/1000)+604000,used_percent:i}}}});
+const old=data.slice(2).map(entry=>{
+ const item=JSON.parse(JSON.stringify(entry));
+ item.timestamp=new Date(Date.parse(item.timestamp)-7*86400000).toISOString();
+ item.payload.rate_limits.primary.resets_at-=604800;
+ item.payload.rate_limits.plan_type='prolite';
+ item.payload.info.total_token_usage.total_tokens+=5000;
+ return item;
+});
+data.splice(2,0,...old);
 fs.writeFileSync(path.join(root,'sessions','fixture.jsonl'),data.map(e=>JSON.stringify({timestamp:new Date().toISOString(),...e})).join('\n'));
 process.env.QUOTA_OFFLINE='1';
 app.setPath('appData',root);
@@ -24,6 +33,12 @@ app.whenReady().then(async()=>{
  assert(await bar("document.body.innerText.includes('95%')"));
  assert(await dash("document.querySelector('.livepanel').innerText.includes('消耗速度')"));
  assert(await dash("document.querySelector('.metric:last-child').innerText.includes('可信度低')"));
+ await dash("document.getElementById('compareModel').click()");
+ assert(await dash("document.getElementById('modelCompare').open && document.querySelectorAll('#cmpList input:checked').length===2 && document.getElementById('cmpResults').innerText.includes('1.00 倍')"));
+ await dash("document.getElementById('cmpSwap').click();document.getElementById('cmpClear').click()");
+ assert(await dash("document.getElementById('cmpExport').disabled"));
+ await dash("document.getElementById('cmpReset').click();document.getElementById('cmpClose').click()");
+ console.log('PASS: per-model comparison, two windows and swap/clear controls');
  await bar("document.getElementById('date').click()");
  while(!await dash("!!document.querySelector('.nextreset')"))await pause(150);
  await dash("document.getElementById('close').click();document.getElementById('options').click()");

@@ -112,3 +112,49 @@ test('Offline and official history persistence, repeated progress, restart and l
  const periodAfter=period([...loaded.rows,newer],origin+510000);
  assert.equal(periodAfter.pc,5);assert.equal(periodAfter.source,'local');
 });
+
+const cm=require('./comparison.cjs');
+test('Model groups use only complete single-model points, not other traffic within a shared point',()=>{
+ const a=events(5);
+ const mixed=[...a[1]];mixed[0]+=100; mixed[2]='gpt-6.2-sol';mixed[6]=[125,100,50,25,0];
+ const r=period([a[0],a[1],mixed,...a.slice(2)]);
+ const astra=cm.entries([r],'gpt-6.3-astra')[0],sol=cm.entries([r],'gpt-6.2-sol')[0];
+ assert.equal(r.span,3);assert.equal(r.mixed,1);
+ assert.equal(astra.points,2);assert.equal(astra.mixed,1);assert.equal(astra.s.n,240);
+ assert.equal(sol.points,0);assert.equal(cm.calculate([sol],'gpt-6.2-sol'),null);
+ assert.equal(cm.calculate([astra],'gpt-6.2-sol'),null);
+ assert.equal(r.sample.n,485);
+});
+test('Official and auto-review records do not create mixed intervals',()=>{
+ const a=events(4),r=period([a[0],a[1],[65000,'test','codex-auto-review','pro',1800000000,1,[18,10,5,8,0]],
+ [68000,'test','@official','pro',1800000000,1,null],...a.slice(2)]);
+ assert.equal(r.mixed,0);assert.equal(r.review,18);
+ assert.deepEqual(cm.modelNames([r]),['gpt-6.3-astra']);
+ assert.equal(cm.entries([r],'gpt-6.3-astra')[0].points,2);
+});
+test('Weighted by observed percentage points, with independent standard credits and API prices',()=>{
+ const x=period(events(3)),m='gpt-6.3-astra';
+ const y=period(events(5).map(a=>{a[6]=[a[6][0]*2,200,100,40,0];return a}));
+ x.id='A';y.id='B';x.owner=y.owner='same';
+ const groups=cm.entries([x,y],m),z=cm.calculate(groups,m);
+ assert.equal(z.points,4);assert.equal(z.perPoint,210);assert.equal(z.week,21000);
+ assert.equal(z.cache,.5);assert.equal(z.grade,'低');
+ assert(Math.abs(z.credit-5.3375)<1e-9);
+ assert(Math.abs(z.usd-.2135)<1e-9);
+ assert.equal(cm.calculate([groups[0],groups[0]],m),null);
+ y.owner='other';assert.equal(cm.calculate(groups,m),null);
+ assert.equal(cm.delta(0,10),null);assert.equal(cm.delta(100,25),-75);
+ const a=period(events(3).map(r=>{r[6]=[r[6][0],500000,250000,1000,1];return r}));
+ const v=cm.calculate(cm.entries([a],m),m);
+ assert.equal(v.credit,5350);assert(Math.abs(v.usd-426)<1e-8);
+});
+test('No pricing, insufficient data, cross-plan recommendation and manual pair',()=>{
+ const a=period(events(4).map(x=>{x[2]='unpriced';return x}));
+ const b=cm.calculate(cm.entries([a],'unpriced'),'unpriced');
+ assert.equal(b.usd,null);assert.equal(b.credit,null);assert.equal(b.week,12000);
+ assert.deepEqual(cm.defaults([]),[[],[]]);
+ const items=[['A','pro',8,false],['B','pro',22,false],['C','prolite',25,true],['D','prolite',22,false],['E','prolite',16,false]]
+   .map(([key,plan,points,gappy])=>({r:{plan},key,points,gappy}));
+ assert.deepEqual(cm.defaults(items),[['D','E'],['A']]);
+ assert.deepEqual(cm.defaults(items.slice(0,2)),[['B'],['A']]);
+});

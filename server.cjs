@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),
 const {Worker}=require('node:worker_threads');
 const root=process.env.CODEX_HOME||path.join(os.homedir(),'.codex');
 const port=Number(process.env.QUOTA_PORT||47821),host='127.0.0.1',url='http://'+host+':'+port;
-const template=()=>fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
+const template=require('./template.cjs');
 const once=process.argv.includes('--snapshot');
 let state={busy:false},lastAccess=Date.now();
 function update(){
