@@ -36,7 +36,7 @@ foreach($sub in @('','\locales','\resources\app')){
   foreach($file in $files){
     if($sub -eq '' -and $file.Name -notmatch '^(CodexQuota\.exe|LICENSE|LICENSES\.chromium\.html|version|vk_swiftshader_icd\.json|[\w.-]+\.(bin|dll|pak|dat))$'){continue}
     if($sub -eq '\locales' -and $file.Name -notin @('zh-CN.pak','zh-TW.pak','en-US.pak')){continue}
-    if($sub -eq '\resources\app' -and $file.Name -notin @('updates.cjs','release-public.pem','float.js','float.html','float-preload.cjs','main.cjs','scan.cjs','periods.cjs','preload.cjs','renderer.js','index.html','package.json','app.ico')){continue}
+    if($sub -eq '\resources\app' -and $file.Name -notin @('updates.cjs','ci-public.pem','float.js','float.html','float-preload.cjs','main.cjs','scan.cjs','periods.cjs','preload.cjs','renderer.js','index.html','package.json','app.ico')){continue}
     $add+='File "'+$file.FullName+'"'
     $remove+='Delete "$INSTDIR'+$sub+'\'+$file.Name+'"'
   }

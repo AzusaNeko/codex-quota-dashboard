@@ -1,16 +1,22 @@
 # Codex 额度看板 · Codex Quota Dashboard
 
-[下载 Windows x64 桌面版](https://github.com/AzusaNeko/codex-quota-dashboard/releases/latest) · [版本记录](https://github.com/AzusaNeko/codex-quota-dashboard/releases) · [MIT](LICENSE)
+[下载 Windows / macOS 桌面版](https://github.com/AzusaNeko/codex-quota-dashboard/releases/latest) · [版本记录](https://github.com/AzusaNeko/codex-quota-dashboard/releases) · [MIT](LICENSE)
 
-通过 Windows 悬浮条查看本机最后记录的剩余额度，用重置日历对比每轮实际 Token、按 API 价格折算的人民币金额和满周估算。支持提前重置、跨月记录和 CSV 导出，无需提供密钥。独立社区项目，与 OpenAI 无隶属关系。
+通过 Windows 或 macOS 悬浮条查看本机最后记录的剩余额度，用重置日历对比每轮实际 Token、按 API 价格折算的人民币金额和满周估算。支持提前重置、跨月记录和 CSV 导出，无需提供密钥。独立社区项目，与 OpenAI 无隶属关系。
 
-A Windows desktop widget and local dashboard for Codex usage. Compare reset windows, review sample gaps and export usage history without providing an API key. The interface is in Simplified Chinese. Estimates are derived from local logs and can differ from account-wide usage.
+A Windows and macOS desktop widget and local dashboard for Codex usage. Compare reset windows, review sample gaps and export usage history without providing an API key. The interface is in Simplified Chinese. Estimates are derived from local logs and can differ from account-wide usage.
 
 ## 快速开始
 
-1. 在 Releases 下载最新的 `CodexQuota-版本号-win-x64.exe` 并运行。安装范围为当前 Windows 用户。无需单独安装 Node.js。
-2. 双击桌面「Codex 额度看板」。拖动调整悬浮条位置，双击用量区域展开，点击日期打开重置日历。蓝色为根据本机记录推算的重置日，绿色虚线为预计下次重置日。
-3. 在「启动与更新」里选择是否随 Windows 登录启动。右键悬浮条可切换置顶、紧凑模式、恢复位置或退出。关闭主窗口会收回悬浮条。
+| 平台 | 下载文件后缀 | 安装方法 |
+| --- | --- | --- |
+| Windows x64 | `-win-x64.exe` | 运行安装程序，当前用户安装 |
+| Apple 芯片 Mac | `-mac-arm64.dmg` | 打开镜像，将 Codex Quota 拖入「应用程序」 |
+| Intel Mac | `-mac-x64.dmg` | 同上 |
+
+1. 从 Releases 选择对应安装包，无需单独安装 Node.js。Mac 版使用 ad hoc 签名，暂未经过 Apple Developer ID 签名和公证，Gatekeeper 可能阻止打开。请遵循 [Apple 安全说明](https://support.apple.com/102445) 和设备管理要求。
+2. 在 Windows 双击桌面「Codex 额度看板」，在 Mac 打开「应用程序」中的 Codex Quota。拖动调整悬浮条位置，双击用量区域展开，点击日期打开重置日历。蓝色为根据本机记录推算的重置日，绿色虚线为预计下次重置日。
+3. 在「启动与更新」里选择是否随系统登录启动。右键悬浮条可切换置顶、紧凑模式、恢复位置或退出。关闭主窗口会收回悬浮条。
 4. 选择账号分组和套餐，在图表或表格中点击一个周期查看有效样本、跳过的百分点、模型明细及按日用量。导出范围跟随当前筛选。
 
 ## 怎样理解数字
@@ -29,9 +35,9 @@ A Windows desktop widget and local dashboard for Codex usage. Compare reset wind
 
 ## 隐私与更新
 
-应用从 `CODEX_HOME` 或当前用户的 `.codex` 读取 sessions 与 archived_sessions，包括压缩归档。统计索引放在 `%LOCALAPPDATA%\QuotaLocal\v1`，不在索引中保存对话正文或 API 密钥。请妥善保管本机缓存及导出文件。桌面版无需本地 HTTP 服务。
+应用从 `CODEX_HOME` 或当前用户的 `.codex` 读取 sessions 与 archived_sessions，包括压缩归档。统计索引放在 Windows 的 `%LOCALAPPDATA%\QuotaLocal\v1` 或 Mac 的 `~/Library/Caches/QuotaLocal/v1`，不在索引中保存对话正文或 API 密钥。请妥善保管本机缓存及导出文件。桌面版无需本地 HTTP 服务。
 
-自动更新默认开启。启动后和每 6 小时读取本仓库最新正式版的 update.json，访问 GitHub 及其资源服务器，不上传本机统计或会话。只有通过内置 Ed25519 公钥验签、版本比较、大小和 SHA-256 校验后才可安装。可点「立即重启更新」，也可选择托盘的「更新并退出」。已关闭自动更新时可手动检查。离线可继续使用看板。签名用于应用内验证，安装程序没有 Windows Authenticode 证书。
+自动更新默认开启。启动后和每 6 小时读取本仓库最新正式版中对应操作系统及架构的签名清单，访问 GitHub 及其资源服务器，不上传本机统计或会话。只有通过内置 Ed25519 公钥验签、版本比较、大小和 SHA-256 校验后才可安装。Windows 可点「立即重启更新」，也可选择托盘的「更新并退出」。Mac 自动检查并下载，通过验证后点击「打开更新镜像」，在访达中拖动替换应用。已关闭自动更新时可手动检查。离线可继续使用看板。签名用于应用内验证，安装程序没有 Windows Authenticode 证书。
 
 ## 开发与构建
 
@@ -44,10 +50,14 @@ $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
 ./build-desktop.ps1 -Stage "$PWD/dist/runtime" -Output "$PWD/dist/CodexQuota-$v-win-x64.exe"
 ```
 
-### 发布维护
+- 在 Apple 芯片或 Intel 的 macOS 主机上安装 Node.js 24 及 Xcode Command Line Tools，运行 `bash build-mac.sh`，脚本按本机架构构建并验证 DMG。
 
-分叉发布前将 updates.cjs 的仓库地址改为自己的地址、替换公钥、调整应用标识及安装位置。用 `./release-key.ps1 -Generate` 初始化发布密钥。私钥只保存在当前发布者的 Windows 用户目录并由 DPAPI 保护，请自行安全备份。不要在每次发布时重新生成。普通用户无需生成密钥。
+## 自动发布
 
-更新 package.json 中的版本号，构建后运行 `./release-key.ps1 -Installer "$PWD/dist/CodexQuota-$v-win-x64.exe" -Manifest "$PWD/dist/update.json"`。将安装包与签名清单一同上传到标签 `v版本号` 对应的正式 Release。保留稳定版标签与附件名，发布前先测试。
+将 package.json 中的稳定版号提高并推送到 main。工作流同时支持推送对应的 vX.Y.Z 标签或在 Actions 中手动运行。使用同一份源码在 Windows、Apple 芯片 Mac、Intel Mac 上分别构建。三个任务通过后再签署清单并上传同一份草稿，校验 GitHub 返回的附件摘要后转为正式版。已发布的版本不会被覆盖。只有发布任务有写权限和签名密钥。
 
-源码采用 MIT 许可证。随安装包分发的 Electron 和 Chromium 组件保留各自许可证。
+1.4.0 是一次性迁移版本。它的 update.json 由原 Windows 发布者在本地签署，供 1.3.x 客户端升级。之后的版本自动沿用该兼容入口。1.4.0 及更新的客户端使用独立的 update-win-x64.json、update-mac-arm64.json、update-mac-x64.json，公钥在 ci-public.pem。请保留 1.4.0 的附件。
+
+分叉项目应更换仓库地址、标识、安装目录和公钥，创建自己的仓库签名密钥 CODEX_QUOTA_RELEASE_KEY（Ed25519 PKCS#8 DER 的 Base64），并移除原项目专用的 1.3.x 迁移步骤。不要提交私钥。release-key.ps1 与 sign-release.cjs 仅用于旧版兼容。
+
+源码采用 MIT 许可证。安装包保留 Electron 和 Chromium 组件的许可证。

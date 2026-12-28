@@ -4,7 +4,7 @@ const {createHash}=require('node:crypto');
 const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,20);
 const {isMainThread,parentPort,workerData}=require('node:worker_threads');
 const os=require('node:os');
-const cacheDir=()=>process.env.QUOTA_CACHE||path.join(process.env.LOCALAPPDATA||os.tmpdir(),'QuotaLocal','v1');
+const cacheDir=()=>process.env.QUOTA_CACHE||path.join(process.platform==='darwin'?path.join(os.homedir(),'Library','Caches'):process.env.LOCALAPPDATA||os.tmpdir(),'QuotaLocal','v1');
 function indexFile(file){
   let buf=fs.readFileSync(file);
   if(file.endsWith('.zst'))buf=zlib.zstdDecompressSync(buf);

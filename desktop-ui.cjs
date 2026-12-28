@@ -11,10 +11,10 @@ let js=script.replace(/ const res=await fetch\(force[\s\S]*?const s=await res\.j
 if(js.includes('await fetch(')||!js.includes('quotaDesktop.save(csv)')||js.includes('a.download='))throw Error('Dashboard integration failed');
 js=js.replace("const M=data.meta;","const M=data.meta;syncBar();");
 js+='\n'+fs.readFileSync(path.join(__dirname,'calendar.js'),'utf8');
-const html=input.replace('</style>',fs.readFileSync(path.join(__dirname,'calendar.css'),'utf8')+'</style>')
+const html=input.replace('%LOCALAPPDATA%\\QuotaLocal\\v1',process.platform==='darwin'?'~/Library/Caches/QuotaLocal/v1':'%LOCALAPPDATA%\\QuotaLocal\\v1').replace('</style>',fs.readFileSync(path.join(__dirname,'calendar.css'),'utf8')+'</style>')
  .replace('<button class="muted" id="help"', '<button class="folded" id="fold" title="收起为桌面悬浮条"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M9 6v12m6-12v12"/></svg>悬浮条</button><button class="muted" id="help"')
  .replace('<button class="btn" id="reload"', '<button class="btn" id="calendar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M8 14h2m3 0h2"/></svg>重置日历</button><button class="btn" id="reload"').replace(/<script>[\s\S]*?<\/script>/,'<script src="./renderer.js"></script>')
  .replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'">');
 fs.writeFileSync(path.join(dir,'index.html'),html);
 fs.writeFileSync(path.join(dir,'renderer.js'),js);
-for(const f of ['updates.cjs','release-public.pem','float-preload.cjs','float.js','float.html','scan.cjs','periods.cjs','main.cjs','preload.cjs','package.json'])fs.copyFileSync(path.join(__dirname,f),path.join(dir,f));
+for(const f of ['updates.cjs','ci-public.pem','float-preload.cjs','float.js','float.html','scan.cjs','periods.cjs','main.cjs','preload.cjs','package.json'])fs.copyFileSync(path.join(__dirname,f),path.join(dir,f));

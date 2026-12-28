@@ -82,7 +82,7 @@ function setOptions(info){
  $('startup').checked=info.startup;
  $('automatic').checked=info.auto;
  $('updateState').textContent=info.info||'等待检查';
- $('updateAction').textContent=info.stage==='ready'?'立即重启更新':'检查更新';
+ $('updateAction').textContent=info.stage==='ready'?(info.mac?'打开更新镜像':'立即重启更新'):'检查更新';
  $('updateAction').disabled=['checking','downloading','installing'].includes(info.stage);
 }
 async function changeOption(name,value){
@@ -92,9 +92,9 @@ async function changeOption(name,value){
 function openUpdates(){
  modal('启动与更新',
   '<h3>Codex 额度看板 · v'+(optionsState?.version||'')+'</h3>'+
-  '<label class="between line">登录 Windows 后启动悬浮条<input type="checkbox" id="startup" style="width:18px;min-height:18px;height:18px"></label>'+
-  '<label class="between line">自动检查、下载并在退出时更新<input type="checkbox" id="automatic" style="width:18px;min-height:18px;height:18px"></label>'+
-  '<p>启动后和每 6 小时检查一次 GitHub 正式版。只下载通过签名验证的更新。关闭主窗口会收起到悬浮条，选择托盘菜单的「更新并退出」才会退出。</p>'+
+  '<label class="between line">登录 '+(optionsState?.mac?'macOS':'Windows')+' 后启动悬浮条<input type="checkbox" id="startup" style="width:18px;min-height:18px;height:18px"></label>'+
+  '<label class="between line">'+(optionsState?.mac?'自动检查并下载新版镜像':'自动检查、下载并在退出时更新')+'<input type="checkbox" id="automatic" style="width:18px;min-height:18px;height:18px"></label>'+
+  '<p>启动后和每 6 小时检查一次 GitHub 正式版。只下载通过签名验证的更新。'+(optionsState?.mac?'下载后点「打开更新镜像」，应用会退出。将新版拖到「应用程序」替换旧版。':'关闭主窗口会收起到悬浮条，选择托盘菜单的「更新并退出」才会退出。')+'</p>'+
   '<div class="plotdetail"><div id="updateState" role="status"></div></div>'+
   '<div class="between"><button id="repo" class="link">查看 GitHub 源码</button><button class="btn primary" id="updateAction">检查更新</button></div>'+
   '<h3>隐私</h3><p>检查和下载只访问 GitHub 及其发布资源服务器，不上传用量、会话或密钥。关闭自动更新后仍可手动检查。</p>');

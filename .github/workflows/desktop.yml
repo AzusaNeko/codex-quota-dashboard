@@ -1,0 +1,148 @@
+name: Desktop release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: quota-desktop-release
+  cancel-in-progress: false
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.version.outputs.build }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD origin/main
+          version=$(node -p 'require("./package.json").version')
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then [[ "$GITHUB_REF_NAME" == "v$version" ]]; fi
+          if git rev-parse --verify --quiet "refs/tags/v$version" >/dev/null; then
+            if [[ "$(git rev-list -1 "v$version")" != "$GITHUB_SHA" ]]; then
+              echo 'No new package version. Skipping release.'
+              echo 'build=false' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[]|select(.draft==false and .prerelease==false)|.tag_name]|.[]')
+          highest=$(printf '%s\n' "$latest" "v$version" | sort -V | tail -1)
+          if grep -Fxq "v$version" <<< "$latest" || [[ "$highest" != "v$version" ]]; then
+            echo 'build=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
+  build:
+    needs: version
+    if: needs.version.outputs.build == 'true'
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: win-x64, os: windows-2025, arch: x64, ext: exe}
+          - {target: mac-arm64, os: macos-26, arch: arm64, ext: dmg}
+          - {target: mac-x64, os: macos-26-intel, arch: x64, ext: dmg}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check common logic and updater
+        run: node --test dashboard.test.cjs
+      - name: Windows installer and installed file checks
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./prepare-build.ps1
+          $exe = "$PWD/dist/CodexQuota-$env:VERSION-win-x64.exe"
+          ./build-desktop.ps1 -Stage "$PWD/dist/runtime" -Output $exe
+          $test = Start-Process -FilePath $exe -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
+          if ($test.ExitCode) {throw 'Installer smoke test failed'}
+          $ui = "$env:LOCALAPPDATA/Programs/CodexQuota/resources/app"
+          if ((Get-Content "$ui/package.json" -Raw | ConvertFrom-Json).version -ne $env:VERSION) {throw 'Wrong installed version'}
+          node --check "$ui/renderer.js"
+          node -e "require(process.argv[1])" "$ui/updates.cjs"
+      - name: Native Mac build, window smoke test, signature and DMG checks
+        if: runner.os == 'macOS'
+        run: bash build-mac.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: installer-${{ matrix.target }}
+          path: dist/CodexQuota-${{ env.VERSION }}-${{ matrix.target }}.${{ matrix.ext }}
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 5
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: installer-*
+          path: dist
+          merge-multiple: true
+      - name: Sign platform-specific manifests
+        env:
+          RELEASE_KEY: ${{ secrets.CODEX_QUOTA_RELEASE_KEY }}
+        run: node sign-ci.cjs dist
+      - name: Stage all installers before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if [[ "$VERSION" != "1.4.0" ]]; then
+            gh release download v1.4.0 --pattern update.json -D dist
+            node sign-ci.cjs --check-bridge dist/update.json
+          fi
+          cd dist
+          sha256sum *.exe *.dmg > SHA256SUMS.txt
+          if ! gh release view "$tag" --json isDraft --jq .isDraft > "$RUNNER_TEMP/check-draft"; then
+            gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Codex 额度看板 $VERSION · Windows & macOS" --notes-file ../RELEASE.md
+          else
+            [[ "$(cat "$RUNNER_TEMP/check-draft")" == true ]]
+            [[ "$(gh release view "$tag" --json targetCommitish --jq .targetCommitish)" == "$GITHUB_SHA" ]]
+          fi
+          gh release upload "$tag" ./*.exe ./*.dmg ./*.json SHA256SUMS.txt --clobber
+          rid=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[]|select(.tag_name==\"$tag\" and .draft==true)|.id")
+          gh api "repos/$GITHUB_REPOSITORY/releases/$rid" > "$RUNNER_TEMP/assets.json"
+          for file in *.exe *.dmg *.json SHA256SUMS.txt; do
+            local_hash=$(sha256sum "$file" | cut -d' ' -f1)
+            jq -e --arg n "$file" --arg h "sha256:$local_hash" '.assets[] | select(.name==$n and .digest==$h and .state=="uploaded")' "$RUNNER_TEMP/assets.json" >/dev/null
+          done
+          if [[ "$VERSION" == "1.4.0" ]]; then
+            echo 'One-time migration: publisher adds the old-key update.json to this draft and publishes it.'
+          else
+            gh release edit "$tag" --draft=false --latest
+          fi

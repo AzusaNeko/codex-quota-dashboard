@@ -5,12 +5,13 @@ const path=require('node:path');
 const os=require('node:os');
 const fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
+const mac=process.platform==='darwin';
 const title='Codex 额度看板';
 const index=path.join(__dirname,'index.html');
 const source=process.env.CODEX_HOME||path.join(os.homedir(),'.codex');
 const userData=path.join(app.getPath('appData'),'CodexQuotaDesktop');
 app.setPath('userData',userData);
-app.setAppUserModelId('Local.CodexQuota.Desktop');
+if(!mac)app.setAppUserModelId('Local.CodexQuota.Desktop');
 let main,worker,state={busy:false};
 const settings=path.join(userData,'window.json');
 function scan(){
@@ -33,7 +34,7 @@ function verify(e){
 
 let bar,tray,drag=null,leaving=false,ready=false,queued='none',selected='',fx=6.7017;
 let prefs={};
-const barPage=path.join(__dirname,'float.html'),smallIcon=path.join(__dirname,'app.ico');
+const barPage=path.join(__dirname,'float.html'),smallIcon=path.join(__dirname,mac?'trayTemplate.png':'app.ico');
 function persist(){
  try{fs.writeFileSync(settings,JSON.stringify(prefs))}catch{}
 }
@@ -63,6 +64,7 @@ function fold(){
 function expand(cmd='show'){
  if(!ready){queued=cmd;return}
  if(!main||main.isDestroyed())return;
+ if(mac)app.show();
  if(main.isMinimized())main.restore();
  if(prefs.max&&!main.isMaximized())main.maximize();
  main.show();main.focus();bar.hide();main.webContents.send('dashboard:command',cmd);
@@ -70,9 +72,10 @@ function expand(cmd='show'){
 
 const {createUpdater,allowed,releases}=require('./updates.cjs');
 const version=require('./package.json').version;
-const login={name:'CodexQuotaDesktop',path:process.execPath,args:['--autostart']};
+const login=mac?{}:{name:'CodexQuotaDesktop',path:process.execPath,args:['--autostart']};
 let updates;
 function autoStart(){
+ if(mac)return app.getLoginItemSettings().openAtLogin;
  // Chromium may classify --autostart as a switch and omit it from args.
  const info=app.getLoginItemSettings(login);
  const item=info.launchItems?.find(v=>v.name===login.name&&v.scope==='user'&&
@@ -80,7 +83,7 @@ function autoStart(){
  return item?item.enabled:info.openAtLogin;
 }
 function appInfo(){
- return {...updates.status(),auto:prefs.auto!==false,startup:autoStart()};
+ return {mac,...updates.status(),auto:prefs.auto!==false,startup:autoStart()};
 }
 function announce(){
  if(main&&!main.isDestroyed()&&!main.webContents.isLoadingMainFrame()){
@@ -94,7 +97,10 @@ function setupUpdates(){
    let ok=false;try{ok=allowed(e.url)}catch{}
    cb({cancel:!ok});
  });
- updates=createUpdater({version,dir:path.join(userData,'updates'),fetcher:(...args)=>updateSession.fetch(...args),changed:announce});
+ updates=createUpdater({version,launch:mac?async file=>{
+   const error=await shell.openPath(file);
+   if(error)throw Error('disk image');
+ }:undefined,dir:path.join(userData,'updates'),fetcher:(...args)=>updateSession.fetch(...args),changed:announce});
  const check=()=>{if(prefs.auto!==false)updates.check()};
  setTimeout(check,12000).unref();
  setInterval(check,6*3600000).unref();
@@ -102,7 +108,7 @@ function setupUpdates(){
    verify(e);
    if(name==='check')updates.check();
    if(name==='startup'&&typeof enabled==='boolean'){
-     app.setLoginItemSettings({...login,openAtLogin:enabled,enabled});
+     app.setLoginItemSettings(mac?{openAtLogin:enabled}:{...login,openAtLogin:enabled,enabled});
    }
    if(name==='auto'&&typeof enabled==='boolean'){
      prefs.auto=enabled;persist();
@@ -119,7 +125,7 @@ async function installNow(){
 }
 async function exitDashboard(){
  if(updates.status().stage==='installing')return;
- if(prefs.auto!==false&&updates.status().stage==='ready')await updates.install(false);
+ if(!mac&&prefs.auto!==false&&updates.status().stage==='ready')await updates.install(false);
  app.quit();
 }
 
@@ -135,8 +141,8 @@ function menu(){
  {label:'立即刷新',click:()=>scan()},
  {type:'separator'},
  {label:'启动与更新 · v'+version,click:()=>expand('updates')},
- ...(updates.status().stage==='ready'?[{label:'立即更新到 '+updates.status().next,click:installNow}]:[]),
- {label:prefs.auto!==false&&updates.status().stage==='ready'?'更新并退出':'退出看板',click:exitDashboard}]);
+ ...(updates.status().stage==='ready'?[{label:(mac?'打开更新镜像 ':'立即更新到 ')+updates.status().next,click:installNow}]:[]),
+ {label:!mac&&prefs.auto!==false&&updates.status().stage==='ready'?'更新并退出':'退出看板',click:exitDashboard}]);
 }
 function makeBar(){
  bar=new BrowserWindow({...position(),title:'Codex 额度悬浮条',icon:smallIcon,show:false,frame:false,transparent:true,
@@ -172,6 +178,7 @@ function makeBar(){
  });
  ipcMain.on('dashboard:fold',e=>{verify(e);fold()});
  tray=new Tray(smallIcon);
+ if(mac)bar.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:false});
  tray.setToolTip(title);
  tray.on('click',()=>main.isVisible()?fold():expand());
  tray.on('right-click',()=>tray.popUpContextMenu(menu()));
@@ -181,7 +188,13 @@ function makeBar(){
 }
 
 async function start(){
- Menu.setApplicationMenu(null);
+ if(mac){
+   Menu.setApplicationMenu(Menu.buildFromTemplate([
+     {label:title,submenu:[{label:'打开看板',click:()=>expand()},{label:'重置日历',click:()=>expand('calendar')},{role:'hide'},{role:'quit'}]},
+     {role:'editMenu'},{role:'windowMenu'}
+   ]));
+   app.on('activate',()=>{if(ready)expand()});
+ }else Menu.setApplicationMenu(null);
  session.defaultSession.setPermissionRequestHandler((_w,_p,cb)=>cb(false));
  session.defaultSession.setPermissionCheckHandler(()=>false);
  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_e,cb)=>cb({cancel:true}));
@@ -189,7 +202,7 @@ async function start(){
  try{prefs=JSON.parse(fs.readFileSync(settings,'utf8'))||{}}catch{}
  const last=prefs;
  const size=(n,fallback,max)=>Math.min(Number.isInteger(n)&&n>0?n:fallback,max);
- main=new BrowserWindow({title,icon:path.join(__dirname,'app.ico'),show:false,backgroundColor:'#f4f6fa',
+ main=new BrowserWindow({title,icon:smallIcon,show:false,backgroundColor:'#f4f6fa',
    width:size(last.width,1410,width),height:size(last.height,930,height),
    minWidth:Math.min(width,810),minHeight:Math.min(height,560),
    webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,webviewTag:false,devTools:false}
