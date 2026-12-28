@@ -126,7 +126,7 @@ function persist(){
 function position(reset=false){
  const candidate=Number.isInteger(prefs.x)&&Number.isInteger(prefs.y)&&!reset;
  const area=(candidate?screen.getDisplayNearestPoint({x:prefs.x,y:prefs.y}):screen.getPrimaryDisplay()).workArea;
- const width=Math.min(area.width-8,prefs.tibo===true?(prefs.compact?693:946):(prefs.compact?575:803)),height=prefs.compact?45:54;
+ const width=Math.min(area.width-8,prefs.tibo===true?(prefs.compact?659:904):(prefs.compact?541:761)),height=prefs.compact?45:54;
  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
  const x=clamp(candidate?prefs.x:area.x+area.width-width-20,area.x,area.x+area.width-width);
  const y=clamp(candidate?prefs.y:area.y+64,area.y,area.y+area.height-height);

@@ -31,6 +31,7 @@ app.whenReady().then(async()=>{
  while(!await dash("document.querySelector('tbody tr')!==null"))await pause(200);
  const widget=find('float.html');
  assert(await bar("document.querySelectorAll('aside button').length===2&&!document.getElementById('menu')"));
+ assert(await bar("document.getElementById('minimize').getBoundingClientRect().bottom < document.getElementById('open').getBoundingClientRect().top"));
  await dash("document.getElementById('options').click()");
  assert(await dash("!!document.getElementById('resetPosition')&&document.getElementById('pinOption').checked"));
  await dash("document.getElementById('compactOption').click()");
