@@ -38,11 +38,13 @@ const list=()=>data?.accounts[idx]||[];
 const active=r=>r===list()[0]&&r.end>now();
 const rows=()=>list().filter(r=>filter==='all'||r.plan===filter).sort((a,b)=>(sort==='desc'?-1:1)*(a.start-b.start));
 const amount=a=>a.unknown===a.n&&a.n?null:a.usd;
-const confidence=r=>!r.est?'待积累':r.missed>r.span*.25?'缺口较多':r.span<20?'初步估算':'可供参考';
+const gapWarning=r=>r.missed>r.span*.25;
+const confidence=r=>r.est?'可信度'+r.est.level:'待积累';
+const quality=r=>confidence(r)+(gapWarning(r)?' · 缺口较多':'');
 const pct=n=>neat(n*100)+'%';
 const num=n=>n.toLocaleString('zh-CN');
 const line=(k,v)=>`<div class="between line"><span class="muted">${k}</span><b>${v}</b></div>`;
-const metricBox=(key,label,value,note,empty=false)=>`<div class="metric"><div class="label"><span class="badgeicon">${icon(key)}</span>${label}</div><div class="big ${empty?'pending':''}">${value}</div><small>${note}</small></div>`;
+const metricBox=(key,label,value,note,empty=false)=>`<div class="metric"><div class="label"><span class="badgeicon">${icon(key)}</span>${label}</div><div class="big ${empty?'pending':''}">${value}</div><small class="${note.includes('可信度低')||note.includes('缺口较多')?'warn':''}">${note}</small></div>`;
 function status(busy,err){
  $('status').innerHTML=embedded?'<span class="snapshot">离线快照</span>':`<i class="dot status ${err?'offline':''}"></i>${err?'连接中断':busy?'正在同步':'本地同步'}`;
  $('reload').disabled=busy;
@@ -66,7 +68,7 @@ function render(){
  <div class="panel hero"><div class="ring"><svg viewBox="0 0 116 116"><circle cx="58" cy="58" r="51" stroke="#ffffff35" fill="none" stroke-width="8"/><circle cx="58" cy="58" r="51" pathLength="100" stroke="#fff" stroke-width="8" fill="none" stroke-dasharray="${left} 100"/></svg><div class="ringtext"><b>${left}%</b><span>${expired?'末次剩余':'剩余额度'}</span></div></div><div><h2>${plan(r)}</h2><p>本轮已用 ${r.pc}%</p><small>${expired?'原定重置':'预计下次重置'}</small><time>${dt(r.end)}</time></div></div>
  <div class="panel metrics">${metricBox('token','本轮已用 Token',tok(a.n,true),'本机记录 '+num(a.requests)+' 次调用')}
  ${metricBox('money','API 等值（人民币）',money(amount(a)),a.unknown?'仅含有定价的模型':'按标准速度折算')}
- ${metricBox('trend','满周 Token 估算',r.est?tok(r.est.n,true):'待积累',r.est?confidence(r)+' · '+r.span+' 个百分点':'有效样本 '+r.span+' / 5 个百分点',!r.est)}</div></section>
+ ${metricBox('trend','满周 Token 估算',r.est?tok(r.est.n,true):'待积累',r.est?quality(r)+' · '+r.span+' 点':'等待首个完整的 1% 区间',!r.est)}</div></section>
  <div class="mid"><section class="panel chart"><div class="between"><h2>各周期对比</h2><div class="menu" id="menu"></div></div><div id="plot"></div></section>
  <section class="panel mix"><div class="between"><h2>本轮用量构成</h2><button class="link" data-open="${r.id}">查看明细 ${icon('arrow')}</button></div>
  <div class="between cache"><span>输入缓存命中率</span><b>${cache===null?'—':pct(cache)}</b></div>
@@ -76,7 +78,7 @@ function render(){
  <section class="history panel"><div class="between rowhead"><h2>重置记录<span class="count" id="count"></span></h2><div class="toolbar">
  <select id="plan" aria-label="筛选套餐"><option value="all">全部套餐</option>${opts.map(p=>`<option value="${p}">${plan({plan:p})}</option>`).join('')}</select>
  <select id="order" aria-label="时间排序"><option value="desc">最新在前</option><option value="asc">最早在前</option></select></div></div>
- <div class="tablewrap"><table><thead><tr><th>重置时间（推算）</th><th>套餐</th><th>末次已用</th><th class="num">已用 Token</th><th class="num">API 等值</th><th class="num">每 1% Token</th><th class="num">满周 Token 估算</th><th class="num">满周等值</th><th>有效样本</th><th>详情</th></tr></thead><tbody id="rows"></tbody></table></div></section>`;
+ <div class="tablewrap"><table><thead><tr><th>重置时间（推算）</th><th>套餐</th><th>末次已用</th><th class="num">已用 Token</th><th class="num">API 等值</th><th class="num">每 1% Token</th><th class="num">满周 Token 估算</th><th class="num">满周等值</th><th>样本与可信度</th><th>详情</th></tr></thead><tbody id="rows"></tbody></table></div></section>`;
  $('plan').value=filter;$('order').value=sort;
  $('plan').onchange=e=>{filter=e.target.value;renderHistory()};
  $('order').onchange=e=>{sort=e.target.value;renderHistory()};
@@ -91,9 +93,9 @@ function chart(){
  const a=rows().sort((x,y)=>x.start-y.start),max=Math.max(1,...a.map(x=>value(x)||0)),power=10**Math.floor(Math.log10(max));
  const high=metric==='pc'?100:Math.ceil(max/power*2)*power/2;
  const axis=Array.from({length:5},(_,i)=>'<span>'+fmt((4-i)*high/4)+'</span>').join('');
- const bars=a.map(r=>`<button class="bar ${isProjection()&&confidence(r)==='缺口较多'?'uncertain':''} ${r.plan==='pro'?'pro':''} ${active(r)?'latest':''}" data-open="${r.id}" aria-label="${dt(r.start)} ${metrics[metric]} ${fmt(value(r))}">${value(r)==null?'<span class="missing">—</span>':'<span class="column" style="height:'+100*value(r)/high+'%"></span>'}<time>${axisDate(r.start)}</time></button>`).join('');
+ const bars=a.map(r=>`<button class="bar ${isProjection()&&gapWarning(r)?'uncertain':''} ${r.plan==='pro'?'pro':''} ${active(r)?'latest':''}" data-open="${r.id}" aria-label="${dt(r.start)} ${metrics[metric]} ${fmt(value(r))}">${value(r)==null?'<span class="missing">—</span>':'<span class="column" style="height:'+100*value(r)/high+'%"></span>'}<time>${axisDate(r.start)}</time></button>`).join('');
  const plans=[...new Set(a.map(r=>r.plan))].map(k=>`<span><i class="dot" style="background:${k==='pro'?'#0bab98':'#4279ed'}"></i>${plan({plan:k})}</span>`).join('');
- $('plot').innerHTML=`<div class="chartbox"><div class="axis">${axis}</div><div class="scroll" id="scroll"><div class="plot" style="min-width:${a.length*48}px"><div class="lines"><i></i><i></i><i></i><i></i><i></i></div>${bars}</div></div></div><div class="legend">${plans}<span class="hint">${isProjection()?'— 样本不足　斜纹 缺口较多':'按重置时间排列'} · 点击柱形查看详情</span></div>`;
+ $('plot').innerHTML=`<div class="chartbox"><div class="axis">${axis}</div><div class="scroll" id="scroll"><div class="plot" style="min-width:${a.length*48}px"><div class="lines"><i></i><i></i><i></i><i></i><i></i></div>${bars}</div></div></div><div class="legend">${plans}<span class="hint">${isProjection()?'— 无有效样本　斜纹 缺口较多':'按重置时间排列'} · 点击柱形查看详情</span></div>`;
  $('scroll').scrollLeft=$('scroll').scrollWidth;
 }
 function renderHistory(){
@@ -101,7 +103,7 @@ function renderHistory(){
  $('rows').innerHTML=rows().map(r=>`<tr data-open="${r.id}"><td>${dt(r.start)}${active(r)?'<span class="active">当前</span>':''}</td><td>${tag(r)}</td>
  <td><span class="mini"><i style="width:${r.pc}%"></i></span>${r.pc}%</td><td class="num" title="${num(r.tally.n)}">${tok(r.tally.n)}</td><td class="num">${money(amount(r.tally))}</td>
  <td class="num">${r.est?tok(r.est.n/100):'—'}</td><td class="num">${r.est?tok(r.est.n):'<span class="disabled">待积累</span>'}</td>
- <td class="num">${money(r.est?.usd)}</td><td><span title="跳过 ${r.missed} 个百分点" class="${confidence(r)==='缺口较多'?'warn':'info'}">${r.span} 点${r.est?' · '+confidence(r):r.missed?' · 跳过 '+r.missed+' 点':''}</span></td><td><button class="link" aria-label="${dt(r.start)} 明细">明细 ${icon('arrow')}</button></td></tr>`).join('');
+ <td class="num">${money(r.est?.usd)}</td><td><span title="跳过 ${r.missed} 个百分点" class="${gapWarning(r)||r.est?.level==='低'?'warn':'info'}">${r.span} 点${r.est?' · '+quality(r):r.missed?' · 跳过 '+r.missed+' 点':''}</span></td><td><button class="link" aria-label="${dt(r.start)} 明细">明细 ${icon('arrow')}</button></td></tr>`).join('');
  chart();
 }
 
@@ -115,26 +117,26 @@ function details(r){
    const x=t=>10+500*(t-r.first)/Math.max(1,r.last-r.first),y=pc=>111-pc;
    graph='<svg viewBox="0 0 520 122" role="img" aria-label="已用百分比随时间变化">'+[11,61,111].map(h=>'<path d="M10 '+h+'H510" stroke="#dee5f0"/>').join('')+points.slice(1).map((m,i)=>`<path d="M${x(points[i].t)} ${y(points[i].pc)} L${x(m.t)} ${y(m.pc)}" stroke="${m.valid?'#265ee5':m.delta?'#da8a20':'#bcc7d9'}" ${m.valid||!m.delta?'':'stroke-dasharray="4 3"'} stroke-width="2.5"><title>${dt(m.t)} · ${m.pc}%</title></path>`).join('')+'</svg>';
  }
- const estimate=r.est?line('每 1% 平均 Token',tok(r.est.n/100))+line('满周 Token 估算',tok(r.est.n))+line('满周 API 等值',money(r.est.usd))+(active(r)?line('剩余 Token 估算',tok(r.est.n*(100-r.pc)/100)):''):'<p>至少需要 5 个完整的百分点才能估算。等待本轮继续使用，或查看其他周期。</p>';
+ const estimate=r.est?line('每 1% 平均 Token',tok(r.est.n/100))+line('满周 Token 估算',tok(r.est.n))+line('满周 API 等值',money(r.est.usd))+(active(r)?line('剩余 Token 估算',tok(r.est.n*(100-r.pc)/100)):''):'<p>本轮尚无完整的 1% 区间。取得第 1 个有效样本后自动显示估算。</p>';
  const gaps=points.filter(m=>m.delta&&!m.valid).map(m=>dt(m.t)+'　'+(m.pc-m.delta)+'% → '+m.pc+'%');
  modal(plan(r)+' · '+dt(r.start)+' 重置',`<div class="between"><h3>${active(r)?'本轮':'周期'}用量</h3>${tag(r)}</div>
  ${line('记录到的 Token',num(a.n))}${line('标准 API 等值',money(amount(a))+(amount(a)!=null?'（$'+neat(a.usd)+'）':''))}${a.write?line('若普通输入全按 30 分钟缓存写入',money(a.usd+a.write)):''}
  ${line('本机记录区间',dt(r.first)+' — '+dt(r.last))}${line('原定重置时间',stamp(r.end))}
  <div class="plotdetail">${line('累计已用比例',r.from+'% → '+r.pc+'%')}${graph}<div class="between hint"><span>${dt(r.first)}</span><span>${gaps.length?'橙色虚线不参与估算':''}</span><span>${dt(r.last)}</span></div></div>
- <h3>${confidence(r)}</h3>${line('有效样本',r.span+' 个百分点')}${estimate}
+ <h3>${quality(r)}</h3>${line('有效样本',r.span+' 个百分点')}${estimate}
  <p>${r.missed?'已排除 '+r.missed+' 个百分点。':''}${r.reversals?'忽略了 '+r.reversals+' 条低于已见进度的读数，相关调用仍计入用量。':''}${gaps.length?'跳变或长间隔<br>'+gaps.join('<br>'):''}</p>
  <h3>模型与费用</h3>${r.models.map(([m,k])=>line(m,tok(k.n)+' · '+money(amount(k)))).join('')}
  ${line('自动审查（另计）',num(r.review))}${line('未定价 Token（不含审查）',num(a.unknown))}
  ${line('普通输入 / 缓存输入',num(a.i)+' / '+num(a.c))}${line('输出（含推理）',num(a.o))}${line('长上下文 / 全部请求',a.long+' / '+a.requests)}
  <h3>每日用量</h3>${r.days.map(([d,k])=>line(d,tok(k.n)+' · '+money(amount(k)))).join('')}
- <p>只统计本机可见记录。API 费用按标准速度折算，实际共享额度也可能用于其他设备、ChatGPT 或快速模式。</p>`);
+ <p>可信度仅按样本量分档。只统计本机可见记录。API 费用按标准速度折算，实际共享额度也可能用于其他设备、ChatGPT 或快速模式。</p>`);
 }
 function help(){
  const m=data?.meta;
  modal('统计口径与设置',`<h3>折算汇率</h3><form id="settings" class="toolbar"><label>1 美元 = <input aria-label="美元兑人民币" id="fx" type="number" min="0.01" max="1000" step="0.0001" value="${fx}" required> 元</label><button class="btn primary">保存</button></form>
  <p>默认采用 2026 年 12 月 28 日的 6.7017，不联网获取汇率。修改后统一重算历史金额。</p>
  <h3>怎样识别一次重置</h3><p>从当前账号的本机 Codex 会话和压缩归档读取七天窗口。用原定结束时间减去七天推算起点，允许结束时间有两分钟偏差。相同窗口只记一次。提前刷新、升级套餐也可能产生新窗口，记录不能说明具体原因。页面按最后记录区分账号，团队用量单列。</p>
- <h3>满周估算为什么会变化</h3><p>统计百分比每次完整上升 1 点期间的本机 Token。排除首尾残段、不连续的跳变、超过 3 小时或没有可计量调用的区间。有效段合计除以百分点数再乘 100 得到满周估算。少于 5 点不推算，5 至 19 点仅作初步参考。跳过点数超过有效样本的四分之一时，标为「缺口较多」。这些阈值是本看板的筛选规则。</p>
+ <h3>满周估算为什么会变化</h3><p>统计百分比每次完整上升 1 点期间的本机 Token。排除首尾残段、不连续的跳变、超过 3 小时或没有可计量调用的区间。有效段合计除以百分点数再乘 100 得到满周估算。有 1 个有效百分点就开始估算。1 至 4 点可信度低，5 至 19 点可信度中等，20 点及以上可信度较高。可信度仅根据样本量分档，不能保证误差范围。跳过点数超过有效样本的四分之一时，标为「缺口较多」。这些阈值是本看板的筛选规则。</p>
  <p>共享额度可能包含网页端或其他设备消耗，快速模式和缓存也会影响可用量。即使样本充足，推算仍可能偏离实际。自动审查只单列，不计入图表与费用。</p>
  <h3>价格与数据来源</h3><p>按每次请求分别计算普通输入、缓存输入和输出。API 等值参照 2026 年 12 月 28 日标准美元价，输入超 27.2 万按长上下文计价。基准不含额外缓存写入、工具等费用，不代表实际账单或赠送余额。未知模型只统计 Token。</p>
  <p><a href="https://developers.openai.com/api/docs/pricing" target="_blank" rel="noreferrer">API 价格</a>　<a href="https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits" target="_blank" rel="noreferrer">共享额度说明</a></p>
@@ -152,7 +154,7 @@ $('body').onclick=e=>{
 $('body').addEventListener('pointerover',e=>{
  const el=e.target.closest('.bar');if(!el)return;
  const r=list().find(x=>x.id===el.dataset.open),tip=$('tip'),box=el.getBoundingClientRect();
- tip.textContent=dt(r.start)+' · '+plan(r)+'\n'+metrics[metric]+'　'+fmt(value(r))+'\n已用 '+r.pc+'% · 有效 '+r.span+' 点'+(isProjection()?'\n'+confidence(r):'');
+ tip.textContent=dt(r.start)+' · '+plan(r)+'\n'+metrics[metric]+'　'+fmt(value(r))+'\n已用 '+r.pc+'% · 有效 '+r.span+' 点'+(isProjection()?'\n'+quality(r):'');
  tip.hidden=false;tip.style.left=Math.max(6,Math.min(innerWidth-tip.offsetWidth-7,box.left+box.width/2-tip.offsetWidth/2))+'px';tip.style.top=Math.max(6,box.top-tip.offsetHeight+22)+'px';
 });
 $('body').addEventListener('pointerout',e=>{if(e.target.closest('.bar'))$('tip').hidden=true});
@@ -161,7 +163,7 @@ $('export').onclick=()=>{
  const out=[['推算重置时间','原定下次重置','套餐','首次已用%','末次已用%','本机Token','普通输入','缓存输入','输出','另计自动审查','API等值人民币','未计价Token','有效百分点','跳过百分点','每1%Token','满周估算Token','满周API等值人民币','估算说明','汇率']];
  for(const r of rows()){
    const a=r.tally,v=amount(a);
-   out.push([stamp(r.start),stamp(r.end),plan(r),r.from,r.pc,a.n,a.i,a.c,a.o,r.review,v==null?'':(v*fx).toFixed(2),a.unknown,r.span,r.missed,r.est?Math.round(r.est.n/100):'',r.est?Math.round(r.est.n):'',r.est?.usd==null?'':(r.est.usd*fx).toFixed(2),confidence(r),fx]);
+   out.push([stamp(r.start),stamp(r.end),plan(r),r.from,r.pc,a.n,a.i,a.c,a.o,r.review,v==null?'':(v*fx).toFixed(2),a.unknown,r.span,r.missed,r.est?Math.round(r.est.n/100):'',r.est?Math.round(r.est.n):'',r.est?.usd==null?'':(r.est.usd*fx).toFixed(2),quality(r),fx]);
  }
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+out.map(row=>row.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
  a.download='Codex-额度记录-'+stamp(data.meta.updated).slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);

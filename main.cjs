@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,Menu,ipcMain,dialog,shell,session,screen}=require('electron');
+const {app,BrowserWindow,Menu,Tray,ipcMain,dialog,shell,session,screen}=require('electron');
 const {Worker}=require('node:worker_threads');
 const path=require('node:path');
 const os=require('node:os');
@@ -17,10 +17,10 @@ function scan(){
  if(worker)return;
  state={busy:true,data:state.data};
  const job=worker=new Worker(path.join(__dirname,'scan.cjs'),{workerData:{quota:true,root:source}});
- const fail=()=>{state={busy:false,data:state.data,error:'读取失败，请检查本机 Codex 会话目录权限后点击刷新。'}};
+ const fail=()=>{state={busy:false,data:state.data,error:'读取失败，请检查本机 Codex 会话目录权限后点击刷新。'};barData()};
  job.on('message',msg=>{
    if(msg.progress)state.progress=msg.progress;
-   if(msg.data)state={busy:false,data:msg.data};
+   if(msg.data){state={busy:false,data:msg.data};barData()}
  });
  job.on('error',fail);
  job.on('exit',()=>{if(state.busy)fail();worker=null});
@@ -30,27 +30,116 @@ function verify(e){
     e.senderFrame!==main.webContents.mainFrame||e.senderFrame.url!==pathToFileURL(index).href)
     throw Error('Invalid sender');
 }
-function show(){
+
+let bar,tray,drag=null,leaving=false,ready=false,queued='none',selected='',fx=6.7017;
+let prefs={};
+const barPage=path.join(__dirname,'float.html'),smallIcon=path.join(__dirname,'app.ico');
+function persist(){
+ try{fs.writeFileSync(settings,JSON.stringify(prefs))}catch{}
+}
+function position(reset=false){
+ const candidate=Number.isInteger(prefs.x)&&Number.isInteger(prefs.y)&&!reset;
+ const area=(candidate?screen.getDisplayNearestPoint({x:prefs.x,y:prefs.y}):screen.getPrimaryDisplay()).workArea;
+ const width=Math.min(area.width-8,prefs.compact?534:756),height=prefs.compact?45:54;
+ const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+ const x=clamp(candidate?prefs.x:area.x+area.width-width-20,area.x,area.x+area.width-width);
+ const y=clamp(candidate?prefs.y:area.y+64,area.y,area.y+area.height-height);
+ return {x,y,width,height};
+}
+function barData(){
+ if(!bar||bar.isDestroyed()||bar.webContents.isLoadingMainFrame())return;
+ const groups=state.data?.accounts||[];
+ const r=(groups.find(a=>a[0].owner===selected)||groups[0])?.[0];
+ if(!r&&!state.data&&!state.error)return;
+ const plan=({pro:'Pro 200',prolite:'Pro 100',team:'Team',business:'Business',plus:'Plus',pro_max:'Pro 500'})[r?.plan]||'Codex';
+ bar.webContents.send('bar:data',{plan,fx,r:r?{pc:r.pc,tally:r.tally,est:r.est,span:r.span,missed:r.missed,last:r.last,end:r.end}:null,error:!!state.error});
+ if(tray&&!tray.isDestroyed())tray.setToolTip(title+(r?' · '+plan+' 剩余 '+(100-r.pc)+'%':''));
+}
+function fold(){
+ if(leaving||!bar||bar.isDestroyed())return;
+ if(main&&!main.isDestroyed())main.hide();
+ bar.showInactive();barData();
+}
+function expand(cmd='show'){
+ if(!ready){queued=cmd;return}
  if(!main||main.isDestroyed())return;
  if(main.isMinimized())main.restore();
- main.show();main.focus();
+ if(prefs.max&&!main.isMaximized())main.maximize();
+ main.show();main.focus();bar.hide();main.webContents.send('dashboard:command',cmd);
 }
+function menu(){
+ return Menu.buildFromTemplate([
+ {label:'打开完整看板',click:()=>expand()},
+ {label:'重置日历',click:()=>expand('calendar')},
+ {label:'收起到悬浮条',click:fold},
+ {type:'separator'},
+ {label:'悬浮条置顶',type:'checkbox',checked:prefs.pin!==false,click:item=>{prefs.pin=item.checked;bar.setAlwaysOnTop(prefs.pin);persist()}},
+ {label:'紧凑模式',type:'checkbox',checked:!!prefs.compact,click:item=>{prefs.compact=item.checked;bar.setBounds(position());persist()}},
+ {label:'恢复默认位置',click:()=>{const b=position(true);prefs.x=b.x;prefs.y=b.y;bar.setBounds(b);persist();fold()}},
+ {label:'立即刷新',click:()=>scan()},
+ {type:'separator'},
+ {label:'退出看板',click:()=>app.quit()}]);
+}
+function makeBar(){
+ bar=new BrowserWindow({...position(),title:'Codex 额度悬浮条',icon:smallIcon,show:false,frame:false,transparent:true,
+   resizable:false,maximizable:false,minimizable:false,fullscreenable:false,hasShadow:false,skipTaskbar:true,
+   alwaysOnTop:prefs.pin!==false,backgroundColor:'#00000000',
+   webPreferences:{preload:path.join(__dirname,'float-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,devTools:false}});
+ bar.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+ bar.webContents.on('will-navigate',e=>e.preventDefault());
+ bar.on('closed',()=>{if(!leaving)app.quit()});
+ bar.webContents.on('render-process-gone',()=>{if(!leaving)expand()});
+ bar.once('ready-to-show',()=>{if(!main.isVisible())fold()});
+ ipcMain.on('bar:action',(e,name)=>{
+   if(bar.isDestroyed()||e.sender!==bar.webContents||e.senderFrame!==bar.webContents.mainFrame||e.senderFrame.url!==pathToFileURL(barPage).href)return;
+   if(name==='ready')barData();
+   if(name==='show'||name==='calendar')expand(name);
+   if(name==='menu')menu().popup({window:bar});
+   if(name==='down'){
+     const pos=screen.getCursorScreenPoint(),[x,y]=bar.getPosition();
+     drag={x:pos.x-x,y:pos.y-y};
+   }
+   if(name==='drag'&&drag){
+     const pos=screen.getCursorScreenPoint();
+     prefs.x=pos.x-drag.x;prefs.y=pos.y-drag.y;
+     const b=position();bar.setPosition(b.x,b.y,false);
+   }
+   if(name==='up'&&drag){drag=null;persist()}
+ });
+ ipcMain.on('dashboard:select',(e,key,rate)=>{
+   verify(e);
+   if(typeof key==='string'&&key.length<40)selected=key;
+   if(Number.isFinite(rate)&&rate>=.01&&rate<=1000)fx=rate;
+   barData();
+ });
+ ipcMain.on('dashboard:fold',e=>{verify(e);fold()});
+ tray=new Tray(smallIcon);
+ tray.setToolTip(title);
+ tray.on('click',()=>main.isVisible()?fold():expand());
+ tray.on('right-click',()=>tray.popUpContextMenu(menu()));
+ for(const name of ['display-removed','display-metrics-changed'])screen.on(name,()=>{if(!bar.isDestroyed())bar.setBounds(position())});
+ setInterval(()=>{if(!state.busy&&Date.now()-(state.data?.meta.updated||0)>=60000)scan();barData()},15000).unref();
+ return bar.loadFile(barPage);
+}
+
 async function start(){
  Menu.setApplicationMenu(null);
  session.defaultSession.setPermissionRequestHandler((_w,_p,cb)=>cb(false));
  session.defaultSession.setPermissionCheckHandler(()=>false);
  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_e,cb)=>cb({cancel:true}));
  const {width,height}=screen.getPrimaryDisplay().workAreaSize;
- let last={};try{last=JSON.parse(fs.readFileSync(settings,'utf8'))}catch{}
+ try{prefs=JSON.parse(fs.readFileSync(settings,'utf8'))||{}}catch{}
+ const last=prefs;
  const size=(n,fallback,max)=>Math.min(Number.isInteger(n)&&n>0?n:fallback,max);
  main=new BrowserWindow({title,icon:path.join(__dirname,'app.ico'),show:false,backgroundColor:'#f4f6fa',
    width:size(last.width,1410,width),height:size(last.height,930,height),
    minWidth:Math.min(width,810),minHeight:Math.min(height,560),
    webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,webviewTag:false,devTools:false}
  });
- main.on('close',()=>{
+ main.on('close',event=>{
    const {width,height}=main.getNormalBounds();
-   try{fs.writeFileSync(settings,JSON.stringify({width,height,max:main.isMaximized()}))}catch{}
+   Object.assign(prefs,{width,height,max:main.isMaximized()});persist();
+   if(!leaving){event.preventDefault();fold()}
  });
  main.webContents.on('will-navigate',event=>event.preventDefault());
  main.webContents.setWindowOpenHandler(({url})=>{
@@ -83,13 +172,15 @@ async function start(){
      return false;
    }
  });
- main.once('ready-to-show',()=>{if(last.max)main.maximize();show()});
+ main.on('minimize',()=>{if(!leaving)fold()});
  scan();
- await main.loadFile(index);
+ await Promise.all([makeBar(),main.loadFile(index)]);
+ ready=true;if(queued!=='none')expand(queued);else fold();
 }
 if(!app.requestSingleInstanceLock())app.quit();
 else {
- app.on('second-instance',show);
+ app.on('second-instance',()=>expand());
+ app.on('before-quit',()=>{leaving=true;tray?.destroy()});
  app.on('window-all-closed',()=>{worker?.terminate();app.quit()});
  app.whenReady().then(start).catch(e=>{dialog.showErrorBox(title,'启动失败\n'+e.message);app.quit()});
 }

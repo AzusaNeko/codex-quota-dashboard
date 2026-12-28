@@ -21,7 +21,7 @@ if($LASTEXITCODE){throw 'Renderer check failed'}
 & "$PSScriptRoot\icon.ps1" "$ui\app.ico"
 $exe=Join-Path $Stage 'CodexQuota.exe'
 Copy-Item -LiteralPath "$Stage\electron.exe" -Destination $exe -Force
-& $rcedit $exe --set-icon "$ui\app.ico" --set-version-string ProductName 'Codex 额度看板' --set-version-string FileDescription 'Codex 额度看板' --set-version-string InternalName CodexQuota --set-version-string OriginalFilename CodexQuota.exe --set-product-version 1.0.0 --set-file-version 1.0.0
+& $rcedit $exe --set-icon "$ui\app.ico" --set-version-string ProductName 'Codex 额度看板' --set-version-string FileDescription 'Codex 额度看板' --set-version-string InternalName CodexQuota --set-version-string OriginalFilename CodexQuota.exe --set-product-version 1.2.0 --set-file-version 1.2.0
 if($LASTEXITCODE){throw 'Icon failed'}
 $lists=Join-Path (Split-Path -Parent $Stage) 'nsis-manifest'
 New-Item -ItemType Directory -Force -Path $lists | Out-Null
@@ -33,7 +33,7 @@ foreach($sub in @('','\locales','\resources\app')){
   foreach($file in $files){
     if($sub -eq '' -and $file.Name -notmatch '^(CodexQuota\.exe|LICENSE|LICENSES\.chromium\.html|version|vk_swiftshader_icd\.json|[\w.-]+\.(bin|dll|pak|dat))$'){continue}
     if($sub -eq '\locales' -and $file.Name -notin @('zh-CN.pak','zh-TW.pak','en-US.pak')){continue}
-    if($sub -eq '\resources\app' -and $file.Name -notin @('main.cjs','scan.cjs','periods.cjs','preload.cjs','renderer.js','index.html','package.json','app.ico')){continue}
+    if($sub -eq '\resources\app' -and $file.Name -notin @('float.js','float.html','float-preload.cjs','main.cjs','scan.cjs','periods.cjs','preload.cjs','renderer.js','index.html','package.json','app.ico')){continue}
     $add+='File "'+$file.FullName+'"'
     $remove+='Delete "$INSTDIR'+$sub+'\'+$file.Name+'"'
   }

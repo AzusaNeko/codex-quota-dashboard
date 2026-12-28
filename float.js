@@ -1,0 +1,39 @@
+'use strict';
+const $=id=>document.getElementById(id),bridge=window.quotaFloat,strip=$('strip');
+const display=n=>n>=1e8?(n/1e8).toFixed(2)+' 亿':n>=1e4?(n/1e4).toFixed(1)+' 万':String(n);
+let dragging=false, origin, moved=false;
+strip.addEventListener('pointerdown',e=>{
+ if(e.button!==0||e.target.closest('button'))return;
+ strip.setPointerCapture(e.pointerId);origin=[e.screenX,e.screenY];dragging=true;moved=false;
+ bridge.action('down');
+});
+strip.addEventListener('pointermove',e=>{
+ if(!dragging)return;
+ if(!moved&&Math.hypot(e.screenX-origin[0],e.screenY-origin[1])<4)return;
+ moved=true;strip.classList.add('grab');bridge.action('drag');
+});
+strip.addEventListener('lostpointercapture',()=>{
+ if(dragging)bridge.action('up');dragging=false;strip.classList.remove('grab');
+});
+strip.ondblclick=e=>{if(!e.target.closest('button')&&!moved)bridge.action('show')};
+strip.oncontextmenu=e=>{e.preventDefault();bridge.action('menu')};
+$('open').onclick=()=>bridge.action('show');$('date').onclick=()=>bridge.action('calendar');$('menu').onclick=()=>bridge.action('menu');
+bridge.update(({r,plan,fx,error})=>{
+ if(!r){$('left').textContent=error?'读取失败':'暂无记录';return}
+ const expired=r.end<=Date.now(),stale=Date.now()-r.last>3600000;
+ const fmt=t=>new Date(t+28800000).toISOString().slice(5,16).replace('-','/').replace('T',' ');
+ $('name').textContent=plan;
+ $('left').textContent=(expired||stale?'上次 ':'剩余 ')+(100-r.pc)+'%';
+ $('plan').classList.toggle('warn',expired||stale||r.pc>=90||!!error);
+ $('tokens').textContent=display(r.tally.n);
+ const gap=r.missed>r.span*.25;
+ $('level').textContent=r.est?'满周 · '+(gap?'缺口多':'可信度'+r.est.level):'满周估算';
+ $('projection').textContent=r.est?display(r.est.n):'待积累';
+ $('estimate').classList.toggle('warn',!!r.est&&(gap||r.span<5));
+ $('estimate').title=r.est?'满周估算 · 可信度'+r.est.level+' · 有效 '+r.span+' 点 · 跳过 '+r.missed+' 点':'等待完整的 1% 样本';
+ $('rmb').textContent=r.tally.unknown===r.tally.n?'—':'¥'+Math.round(r.tally.usd*fx).toLocaleString('zh-CN');
+ $('next').textContent=expired?'原定重置':'预计重置';
+ $('reset').textContent=fmt(r.end);
+ strip.title='最后记录 '+fmt(r.last)+' · 拖动调整位置 · 双击打开看板 · 右键设置';
+});
+bridge.action('ready');

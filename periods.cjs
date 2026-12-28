@@ -42,7 +42,7 @@ function period(events){
    }
    if(u&&m!=='codex-auto-review')add(part,cost(m,u));
  }
- const est=span>=5?{n:sample.n*100/span,usd:sample.unknown?null:sample.usd*100/span,write:sample.write*100/span}:null;
+ const est=span>0?{level:span<5?'低':span<20?'中等':'较高',n:sample.n*100/span,usd:sample.unknown?null:sample.usd*100/span,write:sample.write*100/span}:null;
  return {id:String(end),plan,start:end-week,end,first:first[0],last:last[0],from:first[5],pc:last[5],
    tally,review,span,gaps,missed,reversals,est,sample,timeline,models:[...models],days:[...days]};
 }
