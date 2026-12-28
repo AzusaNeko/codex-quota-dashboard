@@ -43,6 +43,13 @@ app.whenReady().then(async()=>{
  while(!await dash("!!document.querySelector('.nextreset')"))await pause(150);
  await dash("document.getElementById('close').click();document.getElementById('options').click()");
  assert(await dash("document.querySelector('#content').innerText.includes('macOS')&&!!document.getElementById('liveMode')&&!!document.getElementById('warningMode')"));
+ await dash("document.getElementById('close').click();document.getElementById('openSignals').click()");
+ assert(await dash("!!document.getElementById('enableSignals')"));
+ await dash("document.getElementById('close').click()");
+ const e={id:'x:200000001',quote:'Example reset',t:Date.now(),target:Date.now()+1600000,stage:'planned',when:'预计',origin:'公开转引'};
+ await dash('receiveSignals('+JSON.stringify({status:'ok',active:e,events:[e],snapshot:Date.now()})+');document.getElementById("openSignals").click()');
+ assert(await dash("document.getElementById('tiboInfo').innerText.includes('分钟')&&!!document.getElementById('postLink')"));
+ console.log('PASS: Tibo opt-in and synthetic public reset preview');
  console.log('PASS: Native macOS Electron, menu bar widget, quota, calendar, settings');
  clearTimeout(timeout);app.quit();
 }).catch(err=>{console.error(err);app.exit(1)});

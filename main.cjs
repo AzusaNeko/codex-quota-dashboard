@@ -27,6 +27,10 @@ function startFeed(){
  const cwd=path.join(userData,'codex-reader');
  fs.mkdirSync(cwd,{recursive:true});
  client=reader(cwd,e=>{
+    const before=ledger.rows.findLast(row=>row[1]===e[1]);
+    if(resetObserved(before,e)){
+      signalNotice('官方接口已读到新额度周期，当前剩余 '+(100-e[5])+'%。原因以账号记录为准。','calendar');
+    }
     let status='ok';
     try{ledger.save(e)}catch{status='storage'}
     feed={status,at:e[0]};updateApp();
@@ -34,7 +38,7 @@ function startFeed(){
  if(prefs.live===false||process.env.QUOTA_OFFLINE==='1')feed.status='off';else client.read();
  pollTimer=setInterval(()=>{if(prefs.live!==false&&process.env.QUOTA_OFFLINE!=='1')client.read()},60000);pollTimer.unref();
 }
-function refresh(){if(prefs.live!==false&&process.env.QUOTA_OFFLINE!=='1')client?.read(true);updateApp()}
+function refresh(){news?.sync(true);if(prefs.live!==false&&process.env.QUOTA_OFFLINE!=='1')client?.read(true);updateApp()}
 function alerts(){
  if(prefs.alerts===false||leaving)return;
  const groups=state.data?.accounts||[];
@@ -50,6 +54,42 @@ function alerts(){
    n.on('click',()=>expand());n.show()}catch{}
  }
 }
+
+const {endpoint,resetObserved}=require('./signals.cjs');
+const {monitor}=require('./signal-monitor.cjs');
+let news;
+function signalNotice(body,cmd='signals'){
+ if(leaving||prefs.tibo!==true||prefs.tiboAlerts===false||!Notification.isSupported())return;
+ try{
+   const n=new Notification({title:cmd==='signals'?'Codex 公开重置消息':'Codex 账号重置',body,silent:true});
+   n.on('click',()=>expand(cmd));n.show();
+ }catch{}
+}
+function setupSignals(){
+ const net=session.fromPartition('quota-public-signals');
+ net.setPermissionCheckHandler(()=>false);
+ net.setPermissionRequestHandler((_w,_p,cb)=>cb(false));
+ net.webRequest.onBeforeRequest((e,cb)=>cb({cancel:e.url!==endpoint||e.method!=='GET'}));
+ const publish=payload=>{
+   if(main&&!main.isDestroyed()&&!main.webContents.isLoadingMainFrame())main.webContents.send('signals:data',payload);
+   barData();
+ };
+ news=monitor({
+   file:path.join(userData,'public-signals-v1.json'),offline:process.env.QUOTA_OFFLINE==='1',
+   enabled:prefs.tibo===true,alerts:prefs.tiboAlerts!==false,
+   fetcher:(...args)=>net.fetch(...args),publish,notify:signalNotice
+ });
+ ipcMain.handle('signals:request',async(e,op,id)=>{
+   verify(e);
+   if(op==='sync')await news.sync(true);
+   if(op==='site')await shell.openExternal('https://tibo.watch/');
+   if(op==='post'&&typeof id==='string'&&/^x:\d{8,23}$/.test(id)&&news.state().events.some(a=>a.id===id)){
+     await shell.openExternal('https://x.com/thsottiaux/status/'+id.slice(2));
+   }
+   return news.state();
+ });
+}
+
 const settings=path.join(userData,'window.json');
 function scan(){
  if(worker)return;
@@ -78,7 +118,7 @@ function persist(){
 function position(reset=false){
  const candidate=Number.isInteger(prefs.x)&&Number.isInteger(prefs.y)&&!reset;
  const area=(candidate?screen.getDisplayNearestPoint({x:prefs.x,y:prefs.y}):screen.getPrimaryDisplay()).workArea;
- const width=Math.min(area.width-8,prefs.compact?534:756),height=prefs.compact?45:54;
+ const width=Math.min(area.width-8,prefs.tibo===true?(prefs.compact?652:899):(prefs.compact?534:756)),height=prefs.compact?45:54;
  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
  const x=clamp(candidate?prefs.x:area.x+area.width-width-20,area.x,area.x+area.width-width);
  const y=clamp(candidate?prefs.y:area.y+64,area.y,area.y+area.height-height);
@@ -88,9 +128,11 @@ function barData(){
  if(!bar||bar.isDestroyed()||bar.webContents.isLoadingMainFrame())return;
  const groups=state.data?.accounts||[];
  const r=(groups.find(a=>a[0].owner===selected)||groups[0])?.[0];
- if(!r&&!state.data&&!state.error)return;
+ if(!r&&!state.data&&!state.error&&!news)return;
  const plan=({pro:'Pro 200',prolite:'Pro 100',team:'Team',business:'Business',plus:'Plus',pro_max:'Pro 500'})[r?.plan]||'Codex';
- bar.webContents.send('bar:data',{plan,fx,r:r?{pc:r.pc,tally:r.tally,est:r.est,span:r.span,missed:r.missed,source:r.source,pace:r.pace,last:r.last,end:r.end}:null,error:!!state.error});
+ const n=news?.state();
+ const signal=n&&n.status!=='disabled'?{status:n.status,active:n.active?{target:n.active.target,when:n.active.when}:null}:null;
+ bar.webContents.send('bar:data',{plan,fx,signal,r:r?{pc:r.pc,tally:r.tally,est:r.est,span:r.span,missed:r.missed,source:r.source,pace:r.pace,last:r.last,end:r.end}:null,error:!!state.error});
  if(tray&&!tray.isDestroyed())tray.setToolTip(title+(r?' · '+plan+' 剩余 '+(100-r.pc)+'%':''));
 }
 function fold(){
@@ -120,7 +162,7 @@ function autoStart(){
  return item?item.enabled:info.openAtLogin;
 }
 function appInfo(){
- return {mac,live:prefs.live!==false,alerts:prefs.alerts!==false,...updates.status(),auto:prefs.auto!==false,startup:autoStart()};
+ return {mac,tibo:prefs.tibo===true,tiboAlerts:prefs.tiboAlerts!==false,live:prefs.live!==false,alerts:prefs.alerts!==false,...updates.status(),auto:prefs.auto!==false,startup:autoStart()};
 }
 function announce(){
  if(main&&!main.isDestroyed()&&!main.webContents.isLoadingMainFrame()){
@@ -144,6 +186,10 @@ function setupUpdates(){
  ipcMain.handle('desktop:options',async(e,name,enabled)=>{
    verify(e);
    if(name==='check')updates.check();
+   if(['tibo','tiboAlerts'].includes(name)&&typeof enabled==='boolean'){
+     prefs[name]=enabled;persist();news.set(prefs.tibo===true,prefs.tiboAlerts!==false);
+     if(bar&&!bar.isDestroyed()){bar.setBounds(position());barData()}
+   }
    if(name==='live'&&typeof enabled==='boolean'){
      prefs.live=enabled;persist();
      if(!enabled){client.close();feed.status='off'}else{feed.status='waiting';client.read(true)}
@@ -176,6 +222,7 @@ function menu(){
  return Menu.buildFromTemplate([
  {label:'打开完整看板',click:()=>expand()},
  {label:'重置日历',click:()=>expand('calendar')},
+ {label:'Tibo 重置消息',click:()=>expand('signals')},
  {label:'收起到悬浮条',click:fold},
  {type:'separator'},
  {label:'悬浮条置顶',type:'checkbox',checked:prefs.pin!==false,click:item=>{prefs.pin=item.checked;bar.setAlwaysOnTop(prefs.pin);persist()}},
@@ -200,7 +247,7 @@ function makeBar(){
  ipcMain.on('bar:action',(e,name)=>{
    if(bar.isDestroyed()||e.sender!==bar.webContents||e.senderFrame!==bar.webContents.mainFrame||e.senderFrame.url!==pathToFileURL(barPage).href)return;
    if(name==='ready')barData();
-   if(name==='show'||name==='calendar')expand(name);
+   if(name==='show'||name==='calendar'||name==='signals')expand(name);
    if(name==='menu')menu().popup({window:bar});
    if(name==='down'){
      const pos=screen.getCursorScreenPoint(),[x,y]=bar.getPosition();
@@ -304,6 +351,7 @@ async function start(){
    }
  });
  main.on('minimize',()=>{if(!leaving)fold()});
+ setupSignals();
  startFeed();
  scan();
  setupUpdates();
@@ -313,7 +361,7 @@ async function start(){
 if(!app.requestSingleInstanceLock())app.quit();
 else {
  app.on('second-instance',(_e,args)=>{if(!args.includes('--autostart'))expand()});
- app.on('before-quit',()=>{leaving=true;clearInterval(pollTimer);client?.close();tray?.destroy()});
+ app.on('before-quit',()=>{leaving=true;clearInterval(pollTimer);client?.close();news?.close();tray?.destroy()});
  app.on('window-all-closed',()=>{worker?.terminate();app.quit()});
  app.whenReady().then(start).catch(e=>{dialog.showErrorBox(title,'启动失败\n'+e.message);app.quit()});
 }

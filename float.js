@@ -18,7 +18,16 @@ strip.addEventListener('lostpointercapture',()=>{
 strip.ondblclick=e=>{if(!e.target.closest('button')&&!moved)bridge.action('show')};
 strip.oncontextmenu=e=>{e.preventDefault();bridge.action('menu')};
 $('open').onclick=()=>bridge.action('show');$('date').onclick=()=>bridge.action('calendar');$('menu').onclick=()=>bridge.action('menu');
-bridge.update(({r,plan,fx,error})=>{
+$('signal').onclick=()=>bridge.action('signals');
+bridge.update(({r,plan,fx,error,signal})=>{
+ $('signal').hidden=!signal;strip.classList.toggle('withFeed',!!signal);
+ if(signal){
+   const a=signal.active?.target>Date.now()?signal.active:null;
+   $('signal').classList.toggle('planned',!!a);
+   $('signalLabel').textContent=a?'Tibo · '+a.when:'Tibo · 临时预告';
+   $('signalText').textContent=a?new Date(a.target+28800000).toISOString().slice(5,16).replace('-','/').replace('T',' '):
+     signal.status==='loading'?'正在同步':signal.status!=='ok'?'暂不可用':'暂无明确时间';
+ }
  if(!r){$('left').textContent=error?'读取失败':'暂无记录';return}
  const expired=r.end<=Date.now(),stale=Date.now()-r.last>3600000;
  const fmt=t=>new Date(t+28800000).toISOString().slice(5,16).replace('-','/').replace('T',' ');

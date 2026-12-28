@@ -1,6 +1,8 @@
 'use strict';
 const {contextBridge,ipcRenderer}=require('electron');
 contextBridge.exposeInMainWorld('quotaDesktop',Object.freeze({
+  signals:(op,id)=>ipcRenderer.invoke('signals:request',op,id),
+  onSignals:handler=>ipcRenderer.on('signals:data',(_e,payload)=>handler(payload)),
   options:(action,value)=>ipcRenderer.invoke('desktop:options',action,value),
   changed:callback=>ipcRenderer.on('desktop:info',(_e,info)=>callback(info)),
   fold:()=>ipcRenderer.send('dashboard:fold'),

@@ -158,3 +158,65 @@ test('No pricing, insufficient data, cross-plan recommendation and manual pair',
  assert.deepEqual(cm.defaults(items),[['D','E'],['A']]);
  assert.deepEqual(cm.defaults(items.slice(0,2)),[['B'],['A']]);
 });
+const {parseFeed,view,interpret,publicNotices,resetObserved,getFeed,endpoint}=require('./signals.cjs');
+const nowSignal=Date.parse('2026-12-27T01:00:00Z');
+function post(number,extra={}){
+ const id=String(200000000+number);
+ return {id:'x:'+id,originalUrl:'https://x.com/thsottiaux/status/'+id,origin:'thsottiaux-public-relayed',publishedAt:new Date(nowSignal-60000).toISOString(),kind:'regular-record',stage:'planned',quote:'Reset tomorrow by 4pm PST.',...extra};
+}
+function payload(events){return {schemaVersion:2,snapshotAt:new Date(nowSignal).toISOString(),events}}
+test('Tibo timing: US Pacific civil date, winter, summer, UTC, relative time and ambiguity',()=>{
+ const t=nowSignal;
+ assert.deepEqual(interpret('Reset tomorrow by 4pm PST',t),{target:Date.parse('2026-12-28T00:00:00Z'),when:'最晚'});
+ assert.equal(interpret('Reset around 9pm PT today',Date.parse('2026-07-04T20:00Z')).target,Date.parse('2026-07-05T04:00Z'));
+ assert.equal(interpret('Reset 2 hours from this post',t).target,t+7200000);
+ assert.equal(interpret('Reset in 15 minutes',t).target,t+900000);
+ assert.equal(interpret('Reset before 8:15pm UTC',t).target,Date.parse('2026-12-27T20:15Z'));
+ assert.equal(interpret('reset tomorrow morning',t).target,undefined);
+ assert.equal(interpret('reset tomorrow at 2:30am PT',Date.parse('2026-03-07T21:00Z')).target,undefined);
+ assert.equal(interpret('reset tomorrow at 1:30am PT',Date.parse('2026-10-31T21:00Z')).target,undefined);
+ assert.equal(interpret('maybe reset at 9pm PST',t).target,undefined);
+});
+test('Public feed only accepts a matching author, post id and known schema',()=>{
+ const p=post(1);
+ const f=parseFeed(payload([p,p,post(2,{originalUrl:'https://x.com.evil.org/thsottiaux/status/200000002'}),
+   post(3,{origin:'openai-status'}),post(4,{kind:'auxiliary'}),post(5,{publishedAt:'2032-01-01T00:00:00Z'})]),nowSignal);
+ assert.equal(f.events.length,1);assert.equal(view(f,nowSignal).active.id,p.id);
+ assert.throws(()=>parseFeed({schemaVersion:3,events:[]},nowSignal));
+ assert.equal(view(f,nowSignal+16*60000).active,null);
+ assert.equal(view(f,nowSignal,'offline').active,null);
+ assert.equal(view(parseFeed({...payload([p]),forecast:{level:'unknown'}},nowSignal),nowSignal).active,null);
+ assert.equal(view(parseFeed(payload([post(9,{stage:'hint'})]),nowSignal),nowSignal).active,null);
+});
+test('Cancellation, card and done signals do not create a new personal reset',()=>{
+ for(const stage of ['cancelled','delayed','completed']){
+   const f=parseFeed(payload([post(1),post(2,{stage,quote:'Update',publishedAt:new Date(nowSignal).toISOString()})]),nowSignal);
+   assert.equal(view(f,nowSignal).active,null);
+   assert.equal(view(f,nowSignal).events.at(-1).superseded,true);
+ }
+ const c=parseFeed(payload([post(5,{quote:'Banked reset tomorrow by 5pm PST'})]),nowSignal);
+ assert.equal(c.events[0].stage,'credit');assert.equal(c.current,null);
+ const a=official(0,80),b=official(1,0,a[4]+300);
+ assert(!resetObserved(a,post(1)));assert(!resetObserved(a,official(1,0,a[4]+2)));
+ assert(resetObserved(a,b));assert(!resetObserved(b,b));
+ b[1]='other';assert(!resetObserved(a,b));
+});
+test('First fetch silent, new post, one-hour reminder and no duplicate on restart',()=>{
+ const seen={};
+ const baseline=view(parseFeed(payload([post(2,{stage:'completed',quote:'Reset done'})]),nowSignal),nowSignal);
+ assert.deepEqual(publicNotices(baseline,seen,nowSignal,true),[]);
+ const live=view(parseFeed(payload([post(1,{quote:'Reset in 2 hours'})]),nowSignal),nowSignal);
+ assert.equal(publicNotices(live,seen,nowSignal).length,1);
+ assert.equal(publicNotices(live,seen,nowSignal+60000).length,0);
+ assert.equal(publicNotices(live,seen,nowSignal+3600000).length,1);
+ assert.equal(publicNotices(live,JSON.parse(JSON.stringify(seen)),nowSignal+3900000).length,0);
+ assert.equal(publicNotices({...live,status:'stale'},{},nowSignal).length,0);
+});
+test('Signal transport is a bounded anonymous GET to the exact HTTPS endpoint',async()=>{
+ const res=(o)=>new Response(JSON.stringify(o),{headers:{'Content-Type':'application/json'}});
+ const current={...payload([]),snapshotAt:new Date().toISOString()};
+ const ok=await getFeed(async(url,opts)=>{assert.equal(url,endpoint);assert.equal(opts.method,'GET');assert.equal(opts.redirect,'error');assert.equal(opts.credentials,'omit');assert.equal(opts.body,undefined);return res(current)});
+ assert.equal(ok.events.length,0);
+ await assert.rejects(getFeed(async()=>new Response('html')));
+ await assert.rejects(getFeed(async()=>res({...current,pad:' '.repeat(1024*1024)})));
+});
