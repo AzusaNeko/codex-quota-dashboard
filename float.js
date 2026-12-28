@@ -41,6 +41,7 @@ bridge.update(({r,plan,fx,error,signal})=>{
  $('projection').textContent=r.est?display(r.est.n):'待积累';
  $('estimate').classList.toggle('warn',!!r.est&&(gap||r.span<5));
  $('estimate').title=r.est?'满周估算 · 可信度'+r.est.level+' · 有效 '+r.span+' 点 · 跳过 '+r.missed+' 点':'等待完整的 1% 样本';
+ if(fx==null){try{fx=Number(localStorage.getItem('quota_fx'))}catch{}if(!(fx>=.01&&fx<=1000))fx=6.7017}
  $('rmb').textContent=r.tally.unknown===r.tally.n?'—':'¥'+Math.round(r.tally.usd*fx).toLocaleString('zh-CN');
  $('next').textContent=expired?'原定重置':'预计重置';
  $('reset').textContent=fmt(r.end);

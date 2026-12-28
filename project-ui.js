@@ -94,6 +94,7 @@ const projectPage=(()=>{
    try{localStorage.setItem(storageKey,JSON.stringify({key,range:period,include,showCost,reverse,modelKey}))}catch{}
  }
  function switchTo(show){
+   window.quotaDesktop?.tab(show);
    enabled=show;document.body.classList.toggle('showProjects',show);host.hidden=!show;
    $('overviewTab').setAttribute('aria-pressed',String(!show));$('projectTab').setAttribute('aria-pressed',String(show));
    $('tip').hidden=true;

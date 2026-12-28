@@ -248,7 +248,9 @@ async function load(force=false){
     const changed=s.data.accounts[0]?.[0]?.id!==data?.accounts[0]?.[0]?.id;
     const x=$('scroll')?.scrollLeft,y=document.querySelector('.tablewrap')?.scrollLeft;
     const newData=s.data;
-    workspacePicker.setSource(newData);render();
+    const restore=!data&&s.projectTab;
+    workspacePicker.setSource(newData,s.resumeOwner);render();
+    if(restore)projectPage.switchTo(true);
     if(!changed&&$('scroll')){$('scroll').scrollLeft=x||0;document.querySelector('.tablewrap').scrollLeft=y||0}
   }
   if(s.busy){wait=800;if($('progress')&&s.progress)$('progress').textContent='正在读取会话记录　'+s.progress.files+' / '+s.progress.count}
@@ -280,7 +282,7 @@ const workspacePicker=(()=>{
    if(group==='unknown'&&!name)return type+suffix;
    return (name||type+suffix)+' · '+p;
  }
- function setSource(newData){
+ function setSource(newData,resumeOwner){
    const prev=list()[0];
    source=newData;
    const split=!prefs.merge&&newData.originalTeams?.length>0;
@@ -288,7 +290,8 @@ const workspacePicker=(()=>{
    if(split)all.sort((a,b)=>Number(b[0].source==='official')-Number(a[0].source==='official')||b[0].last-a[0].last);
    const groups=all.filter(a=>prefs.showUnknown||kind(a)!=='unknown');
    data={...newData,accounts:groups.length?groups:all};
-   const found=prev?data.accounts.findIndex(a=>a[0].owner===prev.owner):-1;
+   const owner=prev?.owner||resumeOwner;
+   const found=owner?data.accounts.findIndex(a=>a[0].owner===owner):-1;
    idx=found<0?0:found;
    if(prev&&found<0)filter='all';
  }

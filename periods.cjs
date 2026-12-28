@@ -128,18 +128,18 @@ function reconcile(rows){
 function groupRows(rows,meta,mapping,projectUsage){
  const seen=new Set(),known=new Map();let duplicates=0,unplaced=0;
  for(const event of rows){
-   const e=event.slice(0,7);
-   if(mapping.has(event)){e[1]=mapping.get(event);e[7]=true}
+   // Most rows are read-only. Copy only remapped or duplicate entries.
+   let e=event;
+   if(mapping.has(event)){e=event.slice();e[1]=mapping.get(event);e[7]=true}
    const [,ac,,,,,u]=e;
    if(u){
      const k=ac+'|'+u.join('|');
-     if(seen.has(k)){e[6]=null;duplicates++}else seen.add(k);
+     if(seen.has(k)){if(e===event)e=event.slice();e[6]=null;duplicates++}else seen.add(k);
    }
-   if(event[8]&&e[6])e[8]=event[8];
    if(projectUsage&&e[6]&&e[2]!=='codex-auto-review'){
      const [key,inferred]=event[8]||[];
      // Long-context rates apply to the individual request, never the day's sum.
-     projectUsage.push([e[0],key,inferred,e[2],cost(e[2],e[6])]);
+     projectUsage.record(e[0],key,inferred,e[2],cost(e[2],e[6]));
    }
    if(!e[4]||e[5]===null){if(e[6])unplaced++;continue}
    if(!known.has(ac))known.set(ac,[]);
@@ -151,6 +151,7 @@ function groupRows(rows,meta,mapping,projectUsage){
    if(b.kind==='unknown')b.kind=kind;
    b.rows.push(e);
  }
+ seen.clear();
  const accounts=[];
  for(const [key,list] of known){
    const groups=Object.groupBy(list,b=>b.kind);
@@ -184,9 +185,9 @@ function groupRows(rows,meta,mapping,projectUsage){
 function summarize({rows,meta,projectIndex}){
  const sorted=[...rows].sort((a,b)=>a[0]-b[0]);
  const moves=reconcile(sorted);
- const projectUsage=projectIndex?[]:null;
+ const projectUsage=projectIndex?require('./projects.cjs').accumulator(projectIndex):null;
  const {accounts,duplicates,unplaced}=groupRows(sorted,meta,moves,projectUsage);
- const projects=projectIndex?require('./projects.cjs').aggregate(projectIndex,projectUsage):null;
+ const projects=projectUsage?projectUsage.finish():null;
  // Send only alternate aggregate rows. Raw identifiers never enter the UI.
  const originalTeams=moves.size?groupRows(sorted,meta,new Map()).accounts.filter(a=>a[0].category==='team'):[];
  return {meta:{...meta,duplicates,unplaced},accounts,originalTeams,projects};

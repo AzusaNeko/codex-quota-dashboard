@@ -29,12 +29,21 @@ function rootIndex(entries){
 // Old rollouts can outlive their metadata row. Extract only the cwd scalar
 // from the header. No history entries are deserialized by the project index.
 function headerDirectory(file){
+ const fd=fs.openSync(file,'r');
  let b;
- if(file.endsWith('.zst'))b=require('node:zlib').zstdDecompressSync(fs.readFileSync(file));
- else{
-   const fd=fs.openSync(file,'r');
-   try{b=Buffer.alloc(4096);b=b.subarray(0,fs.readSync(fd,b,0,b.length,0))}finally{fs.closeSync(fd)}
- }
+ try{
+   const compressed=file.endsWith('.zst');
+   const size=fs.fstatSync(fd).size;
+   for(let limit=compressed?16384:4096;;limit*=2){
+     const chunk=Buffer.allocUnsafe(Math.min(limit,size));
+     const prefix=chunk.subarray(0,fs.readSync(fd,chunk,0,chunk.length,0));
+     if(!compressed){b=prefix;break}
+     // Decode just the prefix needed for the cwd instead of the entire archive.
+     const z=require('node:zlib');
+     b=z.zstdDecompressSync(prefix,{finishFlush:z.constants.ZSTD_e_continue});
+     if(b.length>=4096||b.includes(10)||limit>=size)break;
+   }
+ }finally{fs.closeSync(fd)}
  const cut=b.indexOf(10);
  const head=b.toString('utf8',0,Math.min(cut<0?b.length:cut,4096));
  if(!/^\{"timestamp":"[^"]+",(?:"ordinal":\d+,)?"type":"session_meta","payload":\{/.test(head))return '';
@@ -159,12 +168,12 @@ function loadCatalog(root){
  }catch{return empty('unavailable')}
  finally{if(db)db.close()}
 }
-function aggregate(index,usage){
+function accumulator(index){
  const projects=new Map(index.items.map(p=>[p.key,{key:p.key,name:p.name,days:{},inferred:0,guessDays:{},pricing:new Map()}]));
  let attributed=0,excluded=0;
- for(const [time,key,guess,model,{n,usd,unknown,i,c,o}] of usage){
+ function record(time,key,guess,model,{n,usd,unknown,i,c,o}){
    const row=projects.get(key);
-   if(!row){excluded+=n;continue}
+   if(!row){excluded+=n;return}
    const day=isoDay(time);
    row.days[day]=(row.days[day]||0)+n;attributed+=n;
    const id=day+'|'+Number(!!guess)+'|'+model;
@@ -177,8 +186,16 @@ function aggregate(index,usage){
    group.n+=n;group.usd+=usd;group.unknown+=unknown;
    if(guess){row.inferred+=n;row.guessDays[day]=(row.guessDays[day]||0)+n}
  }
- const items=[...projects.values()];
- for(const row of items)row.pricing=[...row.pricing.values()];
- return {status:index.status,items,attributed,excluded};
+ function finish(){
+   const items=[...projects.values()];
+   for(const row of items)row.pricing=[...row.pricing.values()];
+   return {status:index.status,items,attributed,excluded};
+ }
+ return {record,finish};
 }
-module.exports={normalize,rootIndex,catalog,loadCatalog,aggregate,isoDay};
+function aggregate(index,usage){
+ const result=accumulator(index);
+ for(const entry of usage)result.record(...entry);
+ return result.finish();
+}
+module.exports={normalize,rootIndex,catalog,loadCatalog,accumulator,aggregate,isoDay};

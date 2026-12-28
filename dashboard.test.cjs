@@ -463,3 +463,33 @@ test('Today’s weekly share isolates the selected account, reset bucket and Bei
  assert.equal(projectMath.weekUsage(current,current.end).read('all').pc,null);
  assert.equal(result.projects.attributed,6*120+3*120+31+51);
 });
+test('Bounded local scan keeps split and final usage records, without retaining unrelated lines',t=>{
+ const tmp=fs.mkdtempSync(path.join(process.env.QUOTA_TEST_DIR||os.tmpdir(),'quota-blocks-'));
+ t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+ const {indexFile}=require('./scan.cjs'),z=require('node:zlib');
+ const file=path.join(tmp,'meter.jsonl'),timestamp='2026-12-28T08:00:00Z';
+ const json=(type,payload)=>JSON.stringify({timestamp,type,payload});
+ const meta=json('session_meta',{creator_account_id:'demo'});
+ const model=json('turn_context',{model:'gpt-6.2-sol'});
+ const use=json('event_msg',{type:'token_count',info:{last_token_usage:{input_tokens:100,cached_input_tokens:10,output_tokens:2,total_tokens:102},total_token_usage:{total_tokens:102}}});
+ const size=256*1024;
+ for(const start of [1,25,184,185,233]){
+   const filler='.'.repeat(size-start-meta.length-model.length-3);
+   const text=[meta,model,filler,use,'x'.repeat(size*3+30),use.replace('"total_token_usage":{"total_tokens":102','"total_token_usage":{"total_tokens":204')].join('\n');
+   fs.writeFileSync(file,text);
+   const result=indexFile(file);
+   assert.equal(result.errors,0);assert.equal(result.events.length,2);
+   assert.equal(result.events[0][2],'gpt-6.2-sol');assert.equal(result.events[1][6][0],204);
+   fs.writeFileSync(file+'.zst',z.zstdCompressSync(Buffer.from(text)));
+   assert.deepEqual(indexFile(file+'.zst'),result);
+ }
+ fs.writeFileSync(file,[meta,model,use,'{"type":"event_msg","payload":{"type":"token_count"'].join('\n'));
+ assert.equal(indexFile(file).errors,1);
+});
+test('Streaming project counts preserve duplicate handling and do not mutate shared events',()=>{
+ const rows=events(6).map(e=>{e[8]=['p',false];return Object.freeze(e)});
+ const data={rows:[...rows,rows[1]],meta:{updated:Date.parse('2026-12-28T05:00:00Z')},projectIndex:{status:'ok',items:[{key:'p',name:'P'}]}};
+ const one=summarize(data),two=summarize(data);
+ assert.equal(one.meta.duplicates,1);assert.equal(one.projects.attributed,720);
+ assert.deepEqual(two,one);assert.equal(rows[1][6][0],240);
+});

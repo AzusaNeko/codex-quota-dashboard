@@ -1,18 +1,19 @@
 'use strict';
 const {app,BrowserWindow,Menu,Tray,Notification,ipcMain,dialog,shell,session,screen}=require('electron');
-const {Worker}=require('node:worker_threads');
+const {utilityProcess}=require('electron');
 const path=require('node:path');
 const os=require('node:os');
 const fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const mac=process.platform==='darwin';
+if(process.platform==='win32')app.disableHardwareAcceleration();
 const title='Codex 额度看板';
 const index=path.join(__dirname,'index.html');
 const source=process.env.CODEX_HOME||path.join(os.homedir(),'.codex');
 const userData=path.join(app.getPath('appData'),'CodexQuotaDesktop');
 app.setPath('userData',userData);
 if(!mac)app.setAppUserModelId('Local.CodexQuota.Desktop');
-let main,worker,state={busy:false};
+let main,worker,state={busy:false},releaseTimer,loadingDashboard=false,projectTab=false;
 const {reader,history}=require('./official.cjs');
 const {alertFor}=require('./analytics.cjs');
 let feed={status:'waiting',at:0},ledger,client,requeue=false,pollTimer;
@@ -100,16 +101,21 @@ function setupSignals(){
 
 const settings=path.join(userData,'window.json');
 function scan(){
- if(worker)return;
+ if(worker||leaving)return;
  state={busy:true,data:state.data};
- const job=worker=new Worker(path.join(__dirname,'scan.cjs'),{workerData:{quota:true,root:source,feed,official:ledger?.rows||[]}});
  const fail=()=>{state={busy:false,data:state.data,error:'读取失败，请检查本机 Codex 会话目录权限后点击刷新。'};barData()};
+ // A short-lived process releases the scanner's native buffers as well as its JS heap.
+ let job;
+ try{job=worker=utilityProcess.fork(path.join(__dirname,'scan.cjs'),[],{serviceName:'Quota Index'})}
+ catch{fail();return}
+ job.once('spawn',()=>job.postMessage({root:source,feed,official:ledger?.rows||[]}));
  job.on('message',msg=>{
+   if(leaving||worker!==job)return;
    if(msg.progress)state.progress=msg.progress;
-   if(msg.data){state={busy:false,data:msg.data};barData();alerts()}
+   if(msg.data){state={busy:false,data:msg.data};job.postMessage('received');barData();alerts()}
  });
  job.on('error',fail);
- job.on('exit',()=>{if(state.busy)fail();worker=null;if(requeue&&!leaving){requeue=false;scan()}});
+ job.on('exit',()=>{if(state.busy&&!leaving)fail();worker=null;if(requeue&&!leaving){requeue=false;scan()}});
 }
 function verify(e){
  if(!main||main.isDestroyed()||e.sender!==main.webContents||
@@ -117,7 +123,7 @@ function verify(e){
     throw Error('Invalid sender');
 }
 
-let bar,tray,drag=null,leaving=false,ready=false,queued='none',selected='',fx=6.7017;
+let bar,tray,drag=null,leaving=false,ready=false,queued='none',selected='',fx=null;
 let prefs={};
 const barPage=path.join(__dirname,'float.html'),smallIcon=path.join(__dirname,mac?'trayTemplate.png':'app.ico');
 function persist(){
@@ -164,7 +170,7 @@ function minimizeBar(){
  minimizedToTray=true;
  drag=null;
  bar.hide();
- if(main&&!main.isDestroyed())main.hide();
+ hideDashboard();
 }
 function restoreOrOpen(){
  if(minimizedToTray)fold();
@@ -172,13 +178,48 @@ function restoreOrOpen(){
 }
 function fold(){
  if(leaving||!bar||bar.isDestroyed())return;
- if(main&&!main.isDestroyed())main.hide();
+ hideDashboard();
  minimizedToTray=false;
  bar.showInactive();barData();
 }
-function expand(cmd='show'){
- if(!ready){queued=cmd;return}
+function saveBounds(win){
+ const {width,height}=win.getNormalBounds();
+ Object.assign(prefs,{width,height,max:win.isMaximized()});persist();
+}
+function hideDashboard(){
+ if(loadingDashboard)queued='none';
  if(!main||main.isDestroyed())return;
+ const win=main;
+ win.hide();
+ clearTimeout(releaseTimer);
+ releaseTimer=setTimeout(()=>{
+   if(main!==win||win.isDestroyed()||win.isVisible()||leaving)return;
+   saveBounds(win);
+   main=null;
+   win.destroy();
+ },10000);
+ releaseTimer.unref();
+}
+function expand(cmd='show'){
+ if(leaving)return;
+ clearTimeout(releaseTimer);
+ if(!ready||loadingDashboard){queued=cmd;return}
+ if(!main||main.isDestroyed()){
+   queued=cmd;loadingDashboard=true;
+   const win=createDashboard();
+   win.loadFile(index).then(()=>{
+     loadingDashboard=false;
+     if(main!==win||win.isDestroyed()||leaving)return;
+     const next=queued;queued='none';
+     if(next!=='none')expand(next);
+   }).catch(()=>{
+     loadingDashboard=false;
+     if(main!==win||leaving)return;
+     main=null;win.destroy();fold();
+     dialog.showErrorBox(title,'看板打开失败，请稍后重试。');
+   });
+   return;
+ }
  if(mac)app.show();
  if(main.isMinimized())main.restore();
  if(prefs.max&&!main.isMaximized())main.maximize();
@@ -290,7 +331,7 @@ function makeBar(){
  bar.webContents.on('will-navigate',e=>e.preventDefault());
  bar.on('closed',()=>{if(!leaving)app.quit()});
  bar.webContents.on('render-process-gone',()=>{if(!leaving)expand()});
- bar.once('ready-to-show',()=>{if(!main.isVisible())fold()});
+ bar.once('ready-to-show',()=>{if(!main?.isVisible()&&!minimizedToTray&&!loadingDashboard)fold()});
  ipcMain.on('bar:action',(e,name)=>{
    if(bar.isDestroyed()||e.sender!==bar.webContents||e.senderFrame!==bar.webContents.mainFrame||e.senderFrame.url!==pathToFileURL(barPage).href)return;
    if(name==='ready')barData();
@@ -311,7 +352,7 @@ function makeBar(){
  ipcMain.on('dashboard:select',(e,key,rate,split)=>{
    verify(e);
    if(typeof key==='string'&&key.length<40){selected=key;splitTeams=split===true}
-   if(Number.isFinite(rate)&&rate>=.01&&rate<=1000)fx=rate;
+   if(Number.isFinite(rate)&&rate>=.01&&rate<=1000&&prefs.fx!==rate){prefs.fx=fx=rate;persist()}
    barData();
  });
  ipcMain.on('dashboard:fold',e=>{verify(e);setPinned(true);fold()});
@@ -319,7 +360,7 @@ function makeBar(){
  if(mac)bar.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:false});
  tray.setToolTip(title);
  tray.on('click',()=>{
-   if(ready&&main.isVisible()&&!main.isMinimized()){main.focus();return}
+   if(ready&&main?.isVisible()&&!main.isMinimized()){main.focus();return}
    expand();
  });
  tray.on('right-click',()=>tray.popUpContextMenu(menu()));
@@ -342,6 +383,33 @@ function registerNotifications(){
      iconIndex:0,appUserModelId:'Local.CodexQuota.Desktop',toastActivatorClsid:'{887A76BA-D15C-4F30-81A9-04586662402D}'});
  }catch{/* The in-app alert remains available if the shell denies registration. */}
 }
+function createDashboard(){
+ const {width,height}=screen.getPrimaryDisplay().workAreaSize;
+ const last=prefs;
+ const size=(n,fallback,max)=>Math.min(Number.isInteger(n)&&n>0?n:fallback,max);
+ const win=main=new BrowserWindow({title,icon:smallIcon,show:false,backgroundColor:'#f4f6fa',
+   width:size(last.width,1410,width),height:size(last.height,930,height),
+   minWidth:Math.min(width,810),minHeight:Math.min(height,560),
+   webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,webviewTag:false,devTools:false}
+ });
+ win.on('close',event=>{
+   if(leaving)saveBounds(win);
+   else{event.preventDefault();fold()}
+ });
+ win.webContents.on('will-navigate',event=>event.preventDefault());
+ win.webContents.setWindowOpenHandler(({url})=>{
+   if(['https://developers.openai.com/api/docs/pricing','https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits'].includes(url))
+     shell.openExternal(url).catch(()=>{});
+   return {action:'deny'};
+ });
+ win.webContents.on('render-process-gone',(_e,details)=>{
+   if(details.reason!=='clean-exit'&&main===win&&!win.isDestroyed()){
+     dialog.showErrorBox(title,'窗口异常退出，请重新打开看板。');app.quit();
+   }
+ });
+ win.on('minimize',()=>{if(!leaving&&main===win)fold()});
+ return win;
+}
 async function start(){
  registerNotifications();
  if(mac){
@@ -354,36 +422,15 @@ async function start(){
  session.defaultSession.setPermissionRequestHandler((_w,_p,cb)=>cb(false));
  session.defaultSession.setPermissionCheckHandler(()=>false);
  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_e,cb)=>cb({cancel:true}));
- const {width,height}=screen.getPrimaryDisplay().workAreaSize;
  try{prefs=JSON.parse(fs.readFileSync(settings,'utf8'))||{}}catch{}
- delete prefs.pin; // Ignore pre-1.7.1 saved unpin without changing any other settings.
- const last=prefs;
- const size=(n,fallback,max)=>Math.min(Number.isInteger(n)&&n>0?n:fallback,max);
- main=new BrowserWindow({title,icon:smallIcon,show:false,backgroundColor:'#f4f6fa',
-   width:size(last.width,1410,width),height:size(last.height,930,height),
-   minWidth:Math.min(width,810),minHeight:Math.min(height,560),
-   webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,webviewTag:false,devTools:false}
- });
- main.on('close',event=>{
-   const {width,height}=main.getNormalBounds();
-   Object.assign(prefs,{width,height,max:main.isMaximized()});persist();
-   if(!leaving){event.preventDefault();fold()}
- });
- main.webContents.on('will-navigate',event=>event.preventDefault());
- main.webContents.setWindowOpenHandler(({url})=>{
-   if(['https://developers.openai.com/api/docs/pricing','https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits'].includes(url))
-     shell.openExternal(url).catch(()=>{});
-   return {action:'deny'};
- });
- main.webContents.on('render-process-gone',(_e,details)=>{
-   if(details.reason!=='clean-exit'&&main&&!main.isDestroyed()){
-     dialog.showErrorBox(title,'窗口异常退出，请重新打开看板。');app.quit();
-   }
- });
- ipcMain.handle('quota:read',(e,force)=>{
+ delete prefs.pin;
+ if(Number.isFinite(prefs.fx)&&prefs.fx>=.01&&prefs.fx<=1000)fx=prefs.fx;
+ ipcMain.on('dashboard:tab',(e,value)=>{verify(e);projectTab=value===true});
+ ipcMain.handle('quota:read',(e,force,known)=>{
    verify(e);
    if(force===true)refresh();else if(!state.error&&Date.now()-(state.data?.meta.updated||0)>60000)scan();
-   return state;
+   if(known&&known===state.data?.meta.updated)return {busy:state.busy,error:state.error,progress:state.progress};
+   return {...state,resumeOwner:selected,projectTab};
  });
  ipcMain.handle('quota:export',async(e,csv)=>{
    verify(e);
@@ -405,18 +452,17 @@ async function start(){
      return false;
    }
  });
- main.on('minimize',()=>{if(!leaving)fold()});
  setupSignals();
  startFeed();
  scan();
  setupUpdates();
- await Promise.all([makeBar(),main.loadFile(index)]);
+ await makeBar();
  ready=true;if(queued!=='none')expand(queued);else fold();
 }
 if(!app.requestSingleInstanceLock())app.quit();
 else {
  app.on('second-instance',(_e,args)=>{if(!args.includes('--autostart'))restoreOrOpen()});
- app.on('before-quit',()=>{leaving=true;clearInterval(pollTimer);client?.close();news?.close();tray?.destroy()});
- app.on('window-all-closed',()=>{worker?.terminate();app.quit()});
+ app.on('before-quit',()=>{leaving=true;clearTimeout(releaseTimer);worker?.kill();clearInterval(pollTimer);client?.close();news?.close();tray?.destroy()});
+ app.on('window-all-closed',()=>{app.quit()});
  app.whenReady().then(start).catch(e=>{dialog.showErrorBox(title,'启动失败\n'+e.message);app.quit()});
 }

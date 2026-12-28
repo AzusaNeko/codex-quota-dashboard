@@ -6,16 +6,55 @@ const {isMainThread,parentPort,workerData}=require('node:worker_threads');
 const os=require('node:os');
 const {loadCatalog}=require('./projects.cjs');
 const cacheDir=()=>process.env.QUOTA_CACHE||path.join(process.platform==='darwin'?path.join(os.homedir(),'Library','Caches'):process.env.LOCALAPPDATA||os.tmpdir(),'QuotaLocal','v2');
+const meterLine=/"(token_count|session_meta|turn_context)"/;
+function* chunks(file){
+  if(file.endsWith('.zst')){
+    yield zlib.zstdDecompressSync(fs.readFileSync(file));
+    return;
+  }
+  const fd=fs.openSync(file,'r');
+  try{
+    const scratch=Buffer.allocUnsafe(256*1024);
+    let n;
+    while((n=fs.readSync(fd,scratch,0,scratch.length,null))>0)yield scratch.subarray(0,n);
+  }finally{fs.closeSync(fd)}
+}
+// Only buffer a split record when its prefix could still be a usage event.
+function* meterLines(file){
+  let parts=[],skipping=false;
+  const match=b=>meterLine.test(b.toString('utf8',0,185));
+  for(const block of chunks(file)){
+    for(let at=0;at<block.length;){
+      const end=block.indexOf(10,at);
+      if(end<0){
+        if(!skipping){
+          const tail=block.subarray(at);
+          const head=parts.length===1&&parts[0].length<185
+            ?Buffer.concat([parts[0],tail.subarray(0,185)]):parts[0]||tail;
+          if(head.length>=185&&!match(head)){skipping=true;parts=[]}
+          else parts.push(Buffer.from(tail));
+        }
+        break;
+      }
+      if(!skipping){
+        const last=block.subarray(at,end);
+        const line=parts.length?Buffer.concat([...parts,last]):last;
+        if(match(line))yield line;
+      }
+      parts=[];skipping=false;at=end+1;
+    }
+  }
+  if(parts.length&&!skipping){
+    const line=Buffer.concat(parts);
+    if(match(line))yield line;
+  }
+}
 function indexFile(file){
-  let buf=fs.readFileSync(file);
-  if(file.endsWith('.zst'))buf=zlib.zstdDecompressSync(buf);
   let account='unknown',user='',initialKind='',model='unknown',previous=null,start=0,errors=0;
   const events=[];
-  for(let i=0,j;i<buf.length;i=j+1){
-    j=buf.indexOf(10,i); if(j<0)j=buf.length;
-    if(!/"(token_count|session_meta|turn_context)"/.test(buf.toString('utf8',i,Math.min(i+185,j))))continue;
+  for(const buf of meterLines(file)){
     let line;
-    try{line=JSON.parse(buf.toString('utf8',i,j))}catch{errors++;continue}
+    try{line=JSON.parse(buf.toString('utf8'))}catch{errors++;continue}
     const a=line.payload,t=Date.parse(line.timestamp);
     if(!a||!Number.isFinite(t))continue;
     if(line.type==='session_meta'){
@@ -88,14 +127,21 @@ function scan(root,cache,report=()=>{}){
   return {rows,projectIndex:{status:projectIndex.status,items:projectIndex.items},meta:{files,reads,errors,skipped,updated:Date.now()}};
 }
 module.exports={scan,indexFile,cacheDir};
-if(!isMainThread&&workerData?.quota){
+function runScan(input,port){
   const {summarize}=require('./periods.cjs');
-  const result=scan(workerData.root,cacheDir(),progress=>parentPort.postMessage({progress}));
-  result.meta.feed=workerData.feed;
-  for(const row of workerData.official||[])result.rows.push(row);
-  parentPort.postMessage({data:summarize(result)});
+  const result=scan(input.root,cacheDir(),progress=>port.postMessage({progress}));
+  result.meta.feed=input.feed;
+  for(const row of input.official||[])result.rows.push(row);
+  port.postMessage({data:summarize(result)});
 }
-if(require.main===module&&isMainThread){
+if(!isMainThread&&workerData?.quota)runScan(workerData,parentPort);
+else if(process.parentPort&&isMainThread){
+  process.parentPort.once('message',({data})=>{
+    process.parentPort.once('message',()=>process.exit(0));
+    runScan(data,process.parentPort);
+    setTimeout(()=>process.exit(0),5000).unref();
+  });
+}else if(require.main===module&&isMainThread){
   const result=scan(process.env.CODEX_HOME||path.join(os.homedir(),'.codex'),cacheDir());
   const grouped=Object.groupBy(result.rows.filter(e=>e[4]),e=>[e[3],e[2],Math.round(e[4]/300)].join(' '));
   console.log(result.meta,result.rows.length);
