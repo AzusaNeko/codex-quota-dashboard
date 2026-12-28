@@ -28,6 +28,12 @@ A Windows and macOS desktop widget and local dashboard for Codex usage. Compare 
 - 只读本机 Codex 索引中的项目、目录、关联标识与工作树路径，用于匹配已有计量记录。缺少索引关联时可从旧记录头部提取工作目录。项目页不查询对话标题或正文，不提供对话列表。项目名、路径和用量不上传。含有本机项目名的 CSV 或离线快照请自行妥善保管。
 - 优先按明确的项目关联、最具体的目录或已知工作树来源匹配。部分旧工作树只能按唯一同名项目目录推断，可取消「含推断工作树」排除。无法确定归属的用量单独列出，不计入项目合计。缺失的本机记录、其他设备以及已移出列表的项目可能导致统计不完整。索引不兼容时仍可查看额度概览。
 
+### 模型用量对比与人民币估算
+
+选中项目后展开「模型用量对比」，按累计、今日、历史、日历区间或选中日查看模型排名、总 Token、用量占比、普通输入、缓存输入、输出及请求数。选中日随日历选择变化。选择「全部项目」时按模型合并各项目。导出模型对比只包含当前项目范围、时段和工作树选项对应的数据。
+
+「显示人民币估算」默认关闭，选择保存在本机。打开后，在汇总、日历选中日和项目明细的 Token 下方查看 API 等值。模型表还会显示各模型的费用和占已计价费用的比例，可按金额排序。关闭后两种 CSV 均不导出金额。费用按汇总前每次请求的实际模型、普通输入、缓存输入及输出计算。输入含缓存超过 272,000 Token 时整次按长上下文价计算。各期按看板内置的同一份标准 API 价格和「统计口径与设置」的汇率折算，未包含加速、工具和额外缓存写入费用。金额用于对比，不代表实际订阅扣款。未匹配到价格的模型保留 Token 并提示未计价，费用占比不含此部分。项目汇总不保存或展示对话。
+
 ## Tibo 公开消息（桌面版，可选）
 
 从首页的 Tibo.watch 入口或「设置与更新」启用。每 5 分钟匿名读取 [Tibo.watch 公开接口](https://tibo.watch/api/signals)，不发账号、密钥、Cookie、会话内容或 Token 数。第三方服务会看到网络地址。仅接收匹配 @thsottiaux 原帖链接和 ID 的记录。此来源独立于 OpenAI，可能出现转载延迟、误判或遗漏，详见[来源说明](https://tibo.watch/about)。
@@ -77,7 +83,7 @@ A Windows and macOS desktop widget and local dashboard for Codex usage. Compare 
 
 周窗口按预定重置时间聚合，容许两分钟抖动。起点由窗口结束时间减七天推算。其他设备、ChatGPT 共享用量和速度模式都可能影响结果，无法还原没有记录的完整周期。估算不代表官方固定额度、余额或真实账单。
 
-模型单价见 [periods.cjs](periods.cjs)，基准日为 2026-12-28。参阅 [OpenAI API 价格](https://developers.openai.com/api/docs/pricing) 和 [共享用量说明](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)。
+模型单价见 [periods.cjs](periods.cjs)，基准日为 2026-12-28。参阅 [OpenAI API 价格](https://developers.openai.com/api/docs/pricing)、[GPT-5.6 Terra](https://developers.openai.com/api/docs/models/gpt-5.6-terra) 和 [共享用量说明](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)。
 
 ## 隐私与更新
 

@@ -3,14 +3,15 @@
 const prices={
  'gpt-6.3-astra':[8,.4,40],'gpt-6.2-astra':[8,.4,40],
  'gpt-6.2-sol':[2,.1,10],'gpt-6.1-sol':[2,.1,10],
- 'gpt-6.1-terra':[1,.05,5],'gpt-6-luna':[.1,.01,.5],'gpt-5.6-luna':[.2,.02,1.2]
+ 'gpt-6.1-terra':[1,.05,5],'gpt-6-luna':[.1,.01,.5],'gpt-5.6-luna':[.2,.02,1.2],
+ 'gpt-5.6-terra':[2,.2,12]
 };
 const {track,compare}=require('./analytics.cjs');
 const week=604800000;
 function make(){return {n:0,c:0,i:0,o:0,usd:0,write:0,requests:0,unknown:0,long:0}}
 function add(a,b){for(const k in a)a[k]+=b[k]}
 function cost(model,tokens){
- const [,i,c,o]=tokens,p=prices[model],long=i>272000;
+ const [,i,c,o]=tokens,p=Object.hasOwn(prices,model)?prices[model]:null,long=i>272000;
  const u=p?(i-c)*p[0]*(long?2:1)/1e6:0;
  return {n:i+o,i:i-c,c,o,requests:1,long:+long,unknown:p?0:i+o,write:u*.25,
    usd:p?u+(c*p[1]*(long?2:1)+o*p[2]*(long?1.5:1))/1e6:0};
@@ -136,7 +137,8 @@ function groupRows(rows,meta,mapping,projectUsage){
    }
    if(projectUsage&&e[6]&&e[2]!=='codex-auto-review'){
      const [key,inferred]=event[8]||[];
-     projectUsage.push([e[0],key,inferred,e[6][1]+e[6][3]]);
+     // Long-context rates apply to the individual request, never the day's sum.
+     projectUsage.push([e[0],key,inferred,e[2],cost(e[2],e[6])]);
    }
    if(!e[4]||e[5]===null){if(e[6])unplaced++;continue}
    if(!known.has(ac))known.set(ac,[]);

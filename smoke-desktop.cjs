@@ -38,6 +38,13 @@ app.whenReady().then(async()=>{
  assert(await dash("data.projects.attributed===1440 && document.querySelectorAll('#pRows tr').length===1 && document.querySelector('.pName').textContent==='Demo'"));
  await dash("document.querySelector('.pName').click();document.querySelector('.pRank').click()");
  assert(await dash("document.querySelectorAll('.pDay').length===182 && document.querySelector('#pSort').value==='picked'"));
+ assert(await dash("!document.getElementById('pCostToggle').checked && !document.querySelector('.pCost')"));
+ assert(await dash("document.querySelector('.pModels').textContent.includes('100.0%') && !document.getElementById('pOrder')"));
+ await dash("document.getElementById('pCostToggle').click()");
+ assert(await dash("document.querySelector('.pModels').textContent.includes('gpt-6.3-astra') && document.querySelectorAll('.pCard .pCost')[2].textContent==='¥0.10' && document.querySelectorAll('#pRows .pCost').length===4"));
+ await dash("document.getElementById('pCostToggle').click()");
+ assert(await dash("!document.querySelector('.pCost') && document.querySelector('.pDay[aria-pressed=true]')!==null"));
+ console.log('PASS: optional CNY estimates and per-model breakdown');
  await dash("document.getElementById('overviewTab').click()");
  console.log('PASS: project totals, daily heatmap and peak day selection');
  const widget=find('float.html');

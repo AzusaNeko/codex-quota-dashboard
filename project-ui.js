@@ -1,7 +1,54 @@
 const projectPage=(()=>{
  const host=$('projectPane'),M=projectMath;
  let key='all',period='half',mode='total',day='',include=true,query='',enabled=false;
- let summary,focus,chart,today,resize;
+ let summary,focus,chart,today,resize,showCost=false;
+ const yuan=new Intl.NumberFormat('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const amount=a=>a?.unknown&&a.unknown===a.n?null:(a?.usd||0)*fx;
+ function costLabel(a){
+   const n=amount(a);
+   if(n===null)return '未计价';
+   return (a?.unknown?'部分 ':'')+(n>0&&n<.01?'＜¥0.01':'¥'+yuan.format(n));
+ }
+ function priceLine(a){
+   if(!showCost)return '';
+   const detail=a?.unknown?'，其中 '+num(a.unknown)+' Token 未计价':'';
+   return '<small class="pCost" title="标准 API 等值'+detail+'">'+costLabel(a)+'</small>';
+ }
+ let modelScope='total',byCost=false;
+ const percent=r=>r==null?'—':r>0&&r<.001?'＜0.1%':(r*100).toFixed(1)+'%';
+ function showModels(){
+   const scopes={total:['累计','',today],today:['今日',today,today],past:['历史','',M.shift(today,-1)],
+     range:['日历区间',chart.start,chart.stop],picked:['选中日 '+dateLabel(day),day,day]};
+   const [title,start,stop]=scopes[modelScope];
+   const {rows,total}=M.compareModels(focus.price,start,stop,showCost&&byCost);
+   const note=showCost?' · 标准 API 等值 · 1 美元 ≈ '+fx+' 元':'';
+   const qty=n=>'<td class="num" title="'+num(n)+' Token">'+fmt(n)+'</td>';
+   const share=(v,style)=>'<td class="num"><div class="pShare '+style+'"><i><b style="width:'+((v||0)*100)+'%"></b></i>'+percent(v)+'</div></td>';
+   const grouped=$('pBreakdown');
+   grouped.innerHTML=`<summary>模型用量对比 <span>${rows.length} 个模型 · ${title} ${fmt(total.n)} Token${note}</span>${showCost&&total.unknown?'<strong>'+fmt(total.unknown)+' Token 未计价</strong>':''}</summary>
+   <div class="between pModelTools"><div class="pSegments">${Object.entries(scopes).map(([id,[caption]])=>'<button data-span="'+id+'" aria-pressed="'+(modelScope===id)+'">'+caption+'</button>').join('')}</div>
+   <div class="toolbar">${showCost?'<select aria-label="模型排序" id="pOrder"><option value="n">按 Token 排序</option><option value="usd">按费用排序</option></select>':''}
+   <button id="pModelCSV" class="link" ${rows.length?'':'disabled'}>导出模型对比</button></div></div>
+   <div class="tablewrap pModels"><table><thead><tr><th>模型</th><th class="num">总 Token</th><th class="num">用量占比</th>${showCost?'<th class="num">API 等值</th><th class="num">费用占比</th>':''}<th class="num">普通输入</th><th class="num">缓存输入</th><th class="num">输出</th><th class="num">请求数</th></tr></thead>
+   <tbody>${rows.map((a,i)=>'<tr><td><span class="pRankNo">'+(i+1)+'</span>'+esc(a.model==='unknown'?'未识别模型':a.model)+'</td>'+qty(a.n)+share(a.share,'')+(showCost?'<td class="num">'+priceLine(a)+'</td>'+share(a.costShare,'inCost'):'')+
+     (a.requests?qty(a.i)+qty(a.c)+qty(a.o)+'<td class="num">'+num(a.requests)+'</td>':'<td colspan="4">缺少分项</td>')+'</tr>').join('')||'<tr><td class="empty" colspan="'+(showCost?9:7)+'">该时段暂无模型用量</td></tr>'}</tbody></table></div>
+   <p>${esc(focus.name)} · ${start?(start===stop?stop:start+' 至 '+stop):'截至 '+stop} · 总 Token 包含普通输入、缓存输入和输出。${showCost?'费用占比仅计已定价模型，按标准价逐次折算，含长上下文差价，不含加速、工具和额外缓存写入费。非实际扣款。':''}</p>`;
+   for(const btn of grouped.querySelectorAll('[data-span]'))btn.onclick=()=>{modelScope=btn.dataset.span;showModels()};
+   if(showCost){
+     $('pOrder').value=byCost?'usd':'n';
+     $('pOrder').onchange=e=>{byCost=e.target.value==='usd';showModels()};
+   }
+   $('pModelCSV').onclick=()=>{
+     const csv=[['项目名称','模型','范围','起始日','截止日','总Token','用量占比','普通输入','缓存输入','输出','请求数','含推断工作树']];
+     if(showCost)csv[0].push('API等值（元）','已计价费用占比','未计价Token','美元兑人民币汇率');
+     for(const a of rows){
+       const line=[focus.name,a.model,title,start,stop,a.n,(a.share*100).toFixed(4)+'%',...(a.requests?[a.i,a.c,a.o,a.requests]:['','','','']),include?'是':'否'];
+       if(showCost)line.push(amount(a)===null?'':amount(a).toFixed(4),a.costShare==null?'':(a.costShare*100).toFixed(4)+'%',a.unknown,fx);
+       csv.push(line);
+     }
+     return saveRows(csv,'模型对比');
+   };
+ }
  function keepVisible(cell){
    if(!cell)return;
    const sc=$('pScroller'),x=cell.getBoundingClientRect(),p=sc.getBoundingClientRect();
@@ -18,9 +65,10 @@ const projectPage=(()=>{
    if(state&&typeof state.key==='string')key=state.key;
    if(state?.range==='year'||state?.range==='half'||/^\d{4}$/.test(state?.range||''))period=state.range;
    include=state?.include!==false;
+   showCost=state?.showCost===true;
  }catch{}
  function remember(){
-   try{localStorage.setItem(storageKey,JSON.stringify({key,range:period,include}))}catch{}
+   try{localStorage.setItem(storageKey,JSON.stringify({key,range:period,include,showCost}))}catch{}
  }
  function switchTo(show){
    enabled=show;document.body.classList.toggle('showProjects',show);host.hidden=!show;
@@ -31,13 +79,14 @@ const projectPage=(()=>{
  }
  function frame(){
    host.innerHTML=`<div class="between phead"><div><h1>项目用量</h1><p class="muted" id="psource"></p></div>
-   <div class="toolbar"><label class="pCheck" title="部分旧工作树只能按唯一同名目录匹配项目。取消勾选可排除这些估算用量。"><input id="pGuesses" type="checkbox">含推断工作树</label>
+   <div class="toolbar"><label class="pCheck pPriceSwitch"><input id="pCostToggle" type="checkbox" role="switch">显示人民币估算</label><label class="pCheck" title="部分旧工作树只能按唯一同名目录匹配项目。取消勾选可排除这些估算用量。"><input id="pGuesses" type="checkbox">含推断工作树</label>
    <button class="btn" id="pRefresh">${icon('refresh')}刷新</button>
    <button class="btn primary" id="pCSV">${icon('download')}导出项目用量</button></div></div>
    <div id="pContent"></div>`;
    $('pRefresh').onclick=()=>load(true);
    if(embedded)$('pRefresh').style.display='none';
    $('pCSV').onclick=download;
+   $('pCostToggle').onchange=e=>{showCost=e.target.checked;remember();render()};
    $('pGuesses').onchange=e=>{include=e.target.checked;remember();render()};
  }
  function render(resetScroll=false){
@@ -45,7 +94,7 @@ const projectPage=(()=>{
    if(!$('pContent'))frame();
    resize?.disconnect();
    const d=data?.projects;
-   $('pGuesses').checked=include;
+   $('pGuesses').checked=include;$('pCostToggle').checked=showCost;
    $('pCSV').disabled=!d?.items?.length;
    $('psource').textContent='本机全部账号 · 仅已登记项目 · 北京时间'+(data?'　'+stamp(data.meta.updated)+' 更新':'');
    if(!d||d.status!=='ok'||!d.items.length){
@@ -65,12 +114,13 @@ const projectPage=(()=>{
    const prev=$('pScroller')?.scrollLeft,oldTable=$('pRowsWrap')?.scrollTop||0;
    const wasSearching=document.activeElement===$('pQuery'),caret=$('pQuery')?.selectionStart;
    const option=(v,s)=>'<option value="'+esc(v)+'">'+esc(s)+'</option>';
-   const card=(label,v,more)=>`<div class="pCard"><small>${label}</small><div title="${num(v)} Token">${tok(v,true)}</div><small>${more}</small></div>`;
+   const card=(label,v,more,price)=>`<div class="pCard"><small>${label}</small><div title="${num(v)} Token">${tok(v,true)}</div>${priceLine(price)}<small>${more}</small></div>`;
    $('pContent').innerHTML=`<section class="panel pSummary"><div class="pScope"><label for="pSelect">查看项目</label>
    <select id="pSelect" aria-label="查看项目">${option('all','全部项目')+summary.list.map(x=>option(x.key,x.name)).join('')}</select>
    <small>${key==='all'?activeCount+' / '+summary.list.length+' 个项目有用量':focus.count+' 个活跃日 · 最近 '+(focus.last||'暂无记录')}</small></div>
-   ${card('今日 Token',focus.today,today)}${card('历史 Token',focus.past,'截至 '+M.shift(today,-1))}
-   ${card('累计 Token',focus.total,'全部本机可见历史')}</section>
+   ${card('今日 Token',focus.today,today,focus.price.today)}${card('历史 Token',focus.past,'截至 '+M.shift(today,-1),focus.price.past)}
+   ${card('累计 Token',focus.total,'全部本机可见历史',focus.price.total)}</section>
+   <details id="pBreakdown" class="panel" ${($('pBreakdown')?.dataset.key===key?$('pBreakdown').open:key!=='all')?'open':''} data-key="${key}"></details>
    <section class="panel pHeat"><div class="between pHeatHead"><div><h2>开发强度日历</h2><p id="pCaption">${esc(focus.name)} · ${chart.keys.length} 个活跃日 · 区间用量 ${fmt(chart.total)} Token</p></div>
    <div class="toolbar"><button id="pToday" class="btn">今天</button><select id="pRange" aria-label="日历范围">${option('half','近 26 周')+option('year','近 365 天')+years.map(y=>option(y,y+' 年')).join('')}</select></div></div>
    <div class="pHeatBody"><div class="pCells"><div id="pScroller"><div class="pGrid ${chart.n>30?'pAnnual':''}" id="pGrid" style="--weeks:${chart.n};--side:${chart.n>30?'10px':'12px'}"></div></div>
@@ -88,7 +138,7 @@ const projectPage=(()=>{
    $('pSort').onchange=e=>{mode=e.target.value;table()};
    $('pQuery').oninput=e=>{query=e.target.value;table()};
    if(wasSearching){$('pQuery').focus({preventScroll:true});$('pQuery').setSelectionRange(caret,caret)}
-   drawCalendar();detail();table();$('pRowsWrap').scrollTop=oldTable;
+   drawCalendar();detail();showModels();table();$('pRowsWrap').scrollTop=oldTable;
    const scroll=$('pScroller');scroll.scrollLeft=resetScroll||prev==null?scroll.scrollWidth:prev;
    const ensure=()=>keepVisible(scroll.querySelector('[aria-pressed=true]'));
    ensure();resize=new ResizeObserver(ensure);resize.observe(scroll);
@@ -106,7 +156,7 @@ const projectPage=(()=>{
    const cell=grid.querySelector('[data-day="'+day+'"]');
    cell?.setAttribute('aria-pressed','true');
    keepVisible(cell);
-   detail();table();
+   detail();showModels();table();
  }
  function drawCalendar(){
    let html='<div class="pWeekdays">'+['一','','三','','五','','日'].map(v=>'<span>'+v+'</span>').join('')+'</div>';
@@ -118,7 +168,7 @@ const projectPage=(()=>{
      html+='<div class="pWeek"><span class="pMonth">'+label+'</span>';
      for(const c of cells){
        if(!c.valid){html+='<i class="pBlank"></i>';continue}
-       const desc=c.date+' · '+num(c.value)+' Token';
+       const desc=c.date+' · '+num(c.value)+' Token'+(showCost?' · '+costLabel(focus.price.days[c.date]):'');
        html+='<button type="button" class="pDay pLevel'+c.level+'" data-day="'+c.date+'" aria-label="'+desc+'" aria-pressed="'+(c.date===day)+'" tabindex="'+(c.date===day?0:-1)+'"></button>';
      }
      html+='</div>';
@@ -147,7 +197,7 @@ const projectPage=(()=>{
    const v=dayValue(focus),ranking=chart.keys.indexOf(day);
    const best=chart.keys.slice(0,3);
    $('pFocus').innerHTML=`<div class="between"><strong>${dateTitle(day)}</strong><small>${ranking<0?'无记录':'区间第 '+(ranking+1)+' 位'}</small></div>
-   <div class="pDaily" title="${num(v)} Token">${tok(v,true)} <em>Token</em></div><div class="pRankTitle">用量最高的日期</div>
+   <div class="pDaily" title="${num(v)} Token">${tok(v,true)} <em>Token</em>${priceLine(focus.price.days[day])}</div><div class="pRankTitle">用量最高的日期</div>
    ${best.map((d,i)=>`<button class="pRank" data-peak="${d}" title="${d} · ${num(focus.days[d])} Token"><span>${i+1}</span>${dateLabel(d)}<i><b style="width:${focus.days[d]*100/focus.days[best[0]]}%"></b></i><strong>${fmt(focus.days[d])}</strong></button>`).join('')||'<small>该区间暂无记录</small>'}`;
    $('pFocus').onclick=e=>{const b=e.target.closest('[data-peak]');if(b)pickDay(b.dataset.peak,true)};
  }
@@ -159,10 +209,10 @@ const projectPage=(()=>{
    const entries=listed(),max=Math.max(1,...entries.map(p=>p.total));
    $('pCount').textContent=entries.length+' 个项目';
    $('pPickedHead').textContent='选中日 '+dateLabel(day);
-   const column=n=>'<td class="num" title="'+num(n)+' Token">'+fmt(n)+'</td>';
+   const column=(n,a)=>'<td class="num" title="'+num(n)+' Token">'+fmt(n)+priceLine(a)+'</td>';
    $('pRows').innerHTML=entries.map(p=>`<tr class="${key===p.key?'pSelected':''}" data-pkey="${p.key}">
     <td><button class="pName" title="查看 ${esc(p.name)} 的日历">${esc(p.name)}</button><div class="pMeter"><i style="width:${100*p.total/max}%"></i></div></td>
-    ${column(p.today)}${column(p.past)}${column(p.total)}${column(dayValue(p))}
+    ${column(p.today,p.price.today)}${column(p.past,p.price.past)}${column(p.total,p.price.total)}${column(dayValue(p),p.price.days[day])}
     <td class="num">${p.count}</td><td>${p.peak?'<button class="link" data-peak="'+p.peak+'">'+p.peak+'</button>':'—'}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">没有匹配的项目</td></tr>';
    $('pRows').onclick=e=>{
      const row=e.target.closest('[data-pkey]');if(!row)return;
@@ -174,16 +224,26 @@ const projectPage=(()=>{
    if(!summary)return;
    const entries=key==='all'?summary.list:[focus];
    const out=[['项目名称','统计日（北京时间）','今日Token','历史Token（今天以前）','累计Token','活跃天数','峰值日期','按日日期','当日Token','含推断工作树']];
+   if(showCost)out[0].push('今日API等值（元）','历史API等值（元）','累计API等值（元）','当日API等值（元）','累计未计价Token','当日未计价Token','美元兑人民币汇率');
+   const value=a=>amount(a)===null?'':amount(a).toFixed(4);
    for(const p of entries){
      const days=Object.keys(p.days).sort().reverse();
      for(const [i,d] of (days.length?days:['']).entries()){
        out.push([p.name,today,...(i===0?[p.today,p.past,p.total,p.count,p.peak]:['','','','','']),d,p.days[d]||0,include?'是':'否']);
+       if(showCost){
+         const a=p.price;
+         out.at(-1).push(...(i===0?[value(a.today),value(a.past),value(a.total)]:['','','']),
+           value(a.days[d]),i===0?a.total.unknown:'',a.days[d]?.unknown||0,fx);
+       }
      }
    }
+   return saveRows(out,'项目用量');
+ }
+ async function saveRows(out,name){
    const quote=v=>'"'+(/^\s*[=+@-]/.test(String(v))?"'":'')+String(v).replaceAll('"','""')+'"';
    const csv='\ufeff'+out.map(row=>row.map(quote).join(',')).join('\r\n');
    if(window.quotaDesktop){await window.quotaDesktop.save(csv);return}
-   const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));link.download='Codex-项目用量-'+today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+   const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));link.download='Codex-'+name+'-'+today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000);
  }
  $('overviewTab').onclick=()=>switchTo(false);$('projectTab').onclick=()=>switchTo(true);
  return {render,switchTo};

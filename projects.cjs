@@ -160,15 +160,25 @@ function loadCatalog(root){
  finally{if(db)db.close()}
 }
 function aggregate(index,usage){
- const projects=new Map(index.items.map(p=>[p.key,{key:p.key,name:p.name,days:{},inferred:0,guessDays:{}}]));
+ const projects=new Map(index.items.map(p=>[p.key,{key:p.key,name:p.name,days:{},inferred:0,guessDays:{},pricing:new Map()}]));
  let attributed=0,excluded=0;
- for(const [time,key,guess,n] of usage){
+ for(const [time,key,guess,model,{n,usd,unknown,i,c,o}] of usage){
    const row=projects.get(key);
    if(!row){excluded+=n;continue}
    const day=isoDay(time);
    row.days[day]=(row.days[day]||0)+n;attributed+=n;
+   const id=day+'|'+Number(!!guess)+'|'+model;
+   let group=row.pricing.get(id);
+   if(!group){
+     group={day,model,inferred:!!guess,n:0,usd:0,unknown:0,i:0,c:0,o:0,requests:0};
+     row.pricing.set(id,group);
+   }
+   group.i+=i;group.c+=c;group.o+=o;group.requests++;
+   group.n+=n;group.usd+=usd;group.unknown+=unknown;
    if(guess){row.inferred+=n;row.guessDays[day]=(row.guessDays[day]||0)+n}
  }
- return {status:index.status,items:[...projects.values()],attributed,excluded};
+ const items=[...projects.values()];
+ for(const row of items)row.pricing=[...row.pricing.values()];
+ return {status:index.status,items,attributed,excluded};
 }
 module.exports={normalize,rootIndex,catalog,loadCatalog,aggregate,isoDay};

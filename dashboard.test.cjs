@@ -353,3 +353,48 @@ test('Heatmap uses Monday weeks, active-day buckets, leap days and no future cel
    assert(grid.cells.every(x=>x.level===0));
  }
 });
+
+test('Standard API price at 272k includes cached input and 5.6 Terra',()=>{
+ assert(Math.abs(cost('gpt-5.6-terra',[0,100000,20000,10000]).usd-.284)<1e-12);
+ const a=cost('gpt-6.3-astra',[0,272000,270000,1000]);
+ const b=cost('gpt-6.3-astra',[0,272001,270001,1000]);
+ assert.equal(a.long,0);assert.equal(b.long,1);
+ assert(Math.abs(a.usd-.164)<1e-12);assert(Math.abs(b.usd-.3080008)<1e-12);
+ assert.equal(cost('constructor',[0,2,1,4]).unknown,6);
+});
+test('Project API estimates price every request before grouping days and models',()=>{
+ const today='2026-12-20',base=Date.parse(today+'T00:00:00+08:00');
+ const rows=events(7);
+ const models=['gpt-6.2-sol','gpt-6.2-sol','gpt-6.3-astra','gpt-6.3-astra','unpriced','codex-auto-review','gpt-5.6-terra'];
+ rows.forEach((e,i)=>{
+   e[0]=base+(i-2)*60000;e[2]=models[i];e[8]=[i===6?'b':'a',i===3];
+   e[6]=[500000*(i+1),200000,100000,1000,500];
+ });
+ rows[3][6][1]=300000;rows[2][4]=0;
+ rows.push([...rows[0]]);
+ const projectIndex={status:'ok',items:[{key:'a',name:'A'},{key:'b',name:'B'}]};
+ const d=summarize({rows,meta:{},projectIndex});
+ const {list:[a,b],all}=projectMath.build(d.projects,today);
+ const close=(x,y)=>assert(Math.abs(x-y)<1e-9,x+' vs '+y);
+ close(a.price.past.usd,.44);close(a.price.today.usd,.88+3.34);
+ close(b.price.total.usd,.232);close(all.price.total.usd,4.892);
+ close(all.price.days[today].usd,.88+3.34+.232);
+ const compare=projectMath.compareModels(a.price,'',today);
+ close(compare.rows.find(m=>m.model==='gpt-6.3-astra').usd,4.22);
+ const daily=projectMath.compareModels(a.price,today,today,true);
+ assert.equal(daily.rows.length,2);assert.equal(daily.rows[0].model,'gpt-6.3-astra');
+ const top=daily.rows[0];assert.equal(top.requests,2);
+ assert.deepEqual([top.i,top.c,top.o],[300000,200000,2000]);
+ close(top.share,502000/703000);close(top.costShare,1);assert.equal(daily.rows[1].costShare,null);
+ assert.equal(projectMath.compareModels(a.price,'2027-01-01','2027-01-02').rows.length,0);
+ assert.equal(a.price.total.unknown,201000);assert.equal(a.total,a.price.total.n);
+ assert.equal(projectMath.compareModels(all.price,'',today).rows.length,4);assert.equal(d.meta.duplicates,1);
+ assert.equal(d.projects.items[0].pricing.length,4);
+ const strict=projectMath.build(d.projects,today,false);
+ assert.equal(projectMath.compareModels(strict.list[0].price,today,today).rows[0].requests,1);
+ close(strict.list[0].price.today.usd,.88);close(strict.all.price.total.usd,1.552);
+ assert.equal(strict.all.total,all.total-301000);
+ assert.equal(projectMath.build(d.projects,'2026-12-19').all.price.total.n,402000);
+ const old=projectMath.build({items:[{days:{[today]:100},guessDays:{},inferred:0}]},today);
+ assert.equal(old.all.price.total.unknown,100);
+});
