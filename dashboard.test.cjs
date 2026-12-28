@@ -281,3 +281,75 @@ test('Unknown-only windows never redefine the active personal plan',()=>{
  assert.deepEqual(d.accounts.map(g=>g[0].category),['personal','unknown']);
  assert.notEqual(d.accounts[0][0].owner,d.accounts[1][0].owner);
 });
+
+const projectIndex=require('./projects.cjs'),projectMath=require('./project-math.cjs');
+test('Local project association prioritizes metadata and the deepest matching root',()=>{
+ const roots=projectIndex.rootIndex([['D:/Work','a'],['d:/work/tool','b'],['/home/src','c']]);
+ assert.equal(roots('\\\\?\\D:\\WORK\\tool\\nested'),'b');
+ assert.equal(roots('D:/Work/tooling'),'a');
+ assert.equal(roots('d:/work2'),null);
+ assert.equal(roots('/home/src'),'c');assert.equal(roots('/home/SRC'),null);
+ const ids=Array.from({length:8},()=>crypto.randomUUID());
+ const projects=[['a','/base/lib'],['a','/nested'],['b','/base/lib/plugins'],['c','/else/plugins']].map(([id,path])=>({id,path,name:id}));
+ const work='/config/worktrees/';
+ const cat=projectIndex.catalog('/config',projects,[
+   {id:ids[0],cwd:'/nested/a'},{id:ids[1],cwd:'/base/lib/plugins/y'},
+   {id:ids[2],cwd:'/base/lib/plugins',project_id:'a'},{id:ids[3],cwd:work+'001/lib'},
+   {id:ids[4],cwd:work+'002/plugins'},{id:ids[5],cwd:work+'003/new-name/nested'},
+   {id:ids[6],cwd:'/tmp'},{id:ids[7],cwd:'/tmp/lib'}
+ ],[{root:work+'003/new-name',repo:'/base/lib/plugins',host:'local'}],[{child:ids[6],parent:ids[3]}]);
+ const keys=cat.items.map(x=>x.key),get=i=>cat.lookup('rollout-'+ids[i]+'.jsonl.zst');
+ assert.equal(cat.items.length,3);
+ assert.deepEqual(get(0),[keys[0],false]);assert.deepEqual(get(1),[keys[1],false]);
+ assert.deepEqual(get(2),get(0));assert.deepEqual(get(3),[keys[0],true]);
+ assert.equal(get(4),undefined);assert.deepEqual(get(5),get(1));
+ assert.deepEqual(get(6),get(3));assert.equal(get(7),undefined);
+});
+test('Read-only project metadata works with legacy headers and never exports thread details',t=>{
+ const dir=fs.mkdtempSync(path.join(process.env.QUOTA_TEST_DIR||os.tmpdir(),'quota-catalog-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ assert.equal(projectIndex.loadCatalog(dir).status,'missing');
+ const file=path.join(dir,'state_5.sqlite'),db=new (require('node:sqlite').DatabaseSync)(file);
+ const id=crypto.randomUUID(),unknown=crypto.randomUUID();
+ db.exec("CREATE TABLE projects(id TEXT,name TEXT);CREATE TABLE project_roots(project_id TEXT,path TEXT);CREATE TABLE threads(id TEXT,cwd TEXT,title TEXT);INSERT INTO projects VALUES('a','Widget');INSERT INTO project_roots VALUES('a','/work/Widget')");
+ db.prepare('INSERT INTO threads VALUES(?,?,?)').run(id,'/work/Widget','excluded-marker');db.close();
+ const before=fs.readFileSync(file),index=projectIndex.loadCatalog(dir);
+ const safe=JSON.stringify(index);assert(!safe.includes(id)&&!safe.includes('excluded-marker')&&!safe.includes('/work/'));
+ assert.equal(index.status,'ok');assert.deepEqual(fs.readFileSync(file),before);
+ const link=index.lookup(id+'.jsonl');assert.deepEqual(link,[index.items[0].key,false]);
+ const header=JSON.stringify({timestamp:'2026-05-30T00:00:00Z',type:'session_meta',payload:{cwd:'/work/Widget'}})+'\n';
+ const f=path.join(dir,unknown+'.jsonl');
+ fs.writeFileSync(f,header);assert.deepEqual(index.lookup(f,true),link);
+ fs.writeFileSync(f+'.zst',require('node:zlib').zstdCompressSync(Buffer.from(header)));
+ assert.deepEqual(index.lookup(f+'.zst',true),link);
+ fs.writeFileSync(f,'{}\n'+header);assert.equal(index.lookup(f,true),undefined);
+});
+test('Per-project accounting shares deduplication and keeps unassigned usage separate',()=>{
+ const rows=events(5),midnight=Date.parse('2026-05-01T16:00:00Z');
+ rows.forEach((e,i)=>{e[0]=midnight+(i-1)*60000;e[8]=['p',i===1]});
+ rows[2][2]='codex-auto-review';rows[3][8]=null;rows[4][4]=0;rows.push([...rows[0]]);
+ const catalog={status:'ok',items:[{key:'p',name:'Active'},{key:'q',name:'Empty'}]};
+ const data=summarize({rows,meta:{},projectIndex:catalog});
+ assert.equal(data.meta.duplicates,1);assert.equal(data.projects.attributed,360);
+ assert.equal(data.projects.excluded,120);assert.equal(data.meta.unplaced,1);
+ const view=projectMath.build(data.projects,'2026-05-02');
+ assert.equal(view.list[0].today,240);assert.equal(view.list[0].past,120);
+ assert.equal(view.all.total,360);assert.equal(view.list[1].total,0);assert.equal(view.all.peak,'2026-05-02');
+ assert.equal(projectMath.build(data.projects,'2026-05-02',false).all.total,240);
+ assert.equal(projectMath.build(data.projects,'2026-05-01').all.total,120);
+});
+test('Heatmap uses Monday weeks, active-day buckets, leap days and no future cells',()=>{
+ const days={'2024-02-27':20,'2024-02-28':40,'2024-02-29':60,'2024-03-01':80};
+ const cal=projectMath.calendar(days,'2025-01-16','2024');
+ assert.equal(cal.cells.filter(x=>x.valid).length,366);
+ assert.deepEqual(cal.cells.filter(x=>x.value).map(x=>x.level),[1,2,3,4]);
+ assert.equal(cal.keys[0],'2024-03-01');assert.equal(cal.total,200);
+ const partial=projectMath.calendar(days,'2024-02-29','2024');
+ assert.equal(partial.total,120);assert.equal(partial.stop,'2024-02-29');
+ for(const [range,n] of [['half',182],['year',365]]){
+   const grid=projectMath.calendar({},'2025-01-01',range);
+   assert.equal(grid.cells.filter(x=>x.valid).length,n);
+   assert.equal(new Date(grid.cells[0].date).getUTCDay(),1);
+   assert(grid.cells.every(x=>x.level===0));
+ }
+});

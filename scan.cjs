@@ -4,6 +4,7 @@ const {createHash}=require('node:crypto');
 const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,20);
 const {isMainThread,parentPort,workerData}=require('node:worker_threads');
 const os=require('node:os');
+const {loadCatalog}=require('./projects.cjs');
 const cacheDir=()=>process.env.QUOTA_CACHE||path.join(process.platform==='darwin'?path.join(os.homedir(),'Library','Caches'):process.env.LOCALAPPDATA||os.tmpdir(),'QuotaLocal','v2');
 function indexFile(file){
   let buf=fs.readFileSync(file);
@@ -51,6 +52,7 @@ function indexFile(file){
   return {events,errors};
 }
 function scan(root,cache,report=()=>{}){
+  const projectIndex=loadCatalog(root);
   fs.mkdirSync(cache,{recursive:true});
   let input=[],rows=[],errors=0,files=0,reads=0,skipped=0;
   for(const area of ['sessions','archived_sessions']){
@@ -73,13 +75,17 @@ function scan(root,cache,report=()=>{}){
         const tmp=target+'.'+process.pid+'.tmp';
         fs.writeFileSync(tmp,JSON.stringify(obj));fs.renameSync(tmp,target);
       }
-      for(const ev of obj.events)rows.push(ev);
+      const link=projectIndex.lookup(file,true);
+      for(const ev of obj.events){
+        if(link&&ev[6])ev[8]=link;
+        rows.push(ev);
+      }
       errors+=obj.errors||0;
     }catch{skipped++}
     files++;
     if(files%40===0||files===input.length)report({files,count:input.length});
   }
-  return {rows,meta:{files,reads,errors,skipped,updated:Date.now()}};
+  return {rows,projectIndex:{status:projectIndex.status,items:projectIndex.items},meta:{files,reads,errors,skipped,updated:Date.now()}};
 }
 module.exports={scan,indexFile,cacheDir};
 if(!isMainThread&&workerData?.quota){

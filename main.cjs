@@ -381,9 +381,10 @@ async function start(){
    verify(e);
    if(typeof csv!=='string'||csv.length>8000000)return false;
    const comparison=csv.startsWith('\ufeff"对比组别"');
-   if(!comparison&&!csv.startsWith('\ufeff"推算重置时间"'))return false;
+   const projectExport=csv.startsWith('\ufeff"项目名称"');
+   if(!comparison&&!projectExport&&!csv.startsWith('\ufeff"推算重置时间"'))return false;
    const date=new Date(Date.now()+28800000).toISOString().slice(0,10);
-   const result=await dialog.showSaveDialog(main,{title:comparison?'导出同模型对比':'导出额度记录',defaultPath:path.join(app.getPath('downloads'),(comparison?'Codex-同模型对比-':'Codex-额度记录-')+date+'.csv'),filters:[{name:'CSV 表格',extensions:['csv']}]});
+   const result=await dialog.showSaveDialog(main,{title:projectExport?'导出项目用量':comparison?'导出同模型对比':'导出额度记录',defaultPath:path.join(app.getPath('downloads'),(projectExport?'Codex-项目用量-':comparison?'Codex-同模型对比-':'Codex-额度记录-')+date+'.csv'),filters:[{name:'CSV 表格',extensions:['csv']}]});
    if(result.canceled||!result.filePath)return false;
    try{
      if(path.extname(result.filePath).toLowerCase()!=='.csv')throw Error();

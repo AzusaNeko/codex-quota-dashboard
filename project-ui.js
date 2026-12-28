@@ -1,0 +1,190 @@
+const projectPage=(()=>{
+ const host=$('projectPane'),M=projectMath;
+ let key='all',period='half',mode='total',day='',include=true,query='',enabled=false;
+ let summary,focus,chart,today,resize;
+ function keepVisible(cell){
+   if(!cell)return;
+   const sc=$('pScroller'),x=cell.getBoundingClientRect(),p=sc.getBoundingClientRect();
+   if(x.left<p.left+31||x.right>p.right-3)sc.scrollLeft+=x.left-p.left-p.width*.5;
+ }
+ const esc=v=>String(v).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+ const dateLabel=d=>d?d.slice(5).replace('-','/'):'—';
+ const dateTitle=d=>d?d.replaceAll('-',' / '):'—';
+ const dayValue=p=>p.days[day]||0;
+ const storageKey='projectUsage.v1';
+ const fmt=v=>v?tok(v):'0';
+ try{
+   const state=JSON.parse(localStorage.getItem(storageKey));
+   if(state&&typeof state.key==='string')key=state.key;
+   if(state?.range==='year'||state?.range==='half'||/^\d{4}$/.test(state?.range||''))period=state.range;
+   include=state?.include!==false;
+ }catch{}
+ function remember(){
+   try{localStorage.setItem(storageKey,JSON.stringify({key,range:period,include}))}catch{}
+ }
+ function switchTo(show){
+   enabled=show;document.body.classList.toggle('showProjects',show);host.hidden=!show;
+   $('overviewTab').setAttribute('aria-pressed',String(!show));$('projectTab').setAttribute('aria-pressed',String(show));
+   $('tip').hidden=true;
+   if(show)render(true);
+   window.scrollTo(0,0);
+ }
+ function frame(){
+   host.innerHTML=`<div class="between phead"><div><h1>项目用量</h1><p class="muted" id="psource"></p></div>
+   <div class="toolbar"><label class="pCheck" title="部分旧工作树只能按唯一同名目录匹配项目。取消勾选可排除这些估算用量。"><input id="pGuesses" type="checkbox">含推断工作树</label>
+   <button class="btn" id="pRefresh">${icon('refresh')}刷新</button>
+   <button class="btn primary" id="pCSV">${icon('download')}导出项目用量</button></div></div>
+   <div id="pContent"></div>`;
+   $('pRefresh').onclick=()=>load(true);
+   if(embedded)$('pRefresh').style.display='none';
+   $('pCSV').onclick=download;
+   $('pGuesses').onchange=e=>{include=e.target.checked;remember();render()};
+ }
+ function render(resetScroll=false){
+   if(!enabled)return;
+   if(!$('pContent'))frame();
+   resize?.disconnect();
+   const d=data?.projects;
+   $('pGuesses').checked=include;
+   $('pCSV').disabled=!d?.items?.length;
+   $('psource').textContent='本机全部账号 · 仅已登记项目 · 北京时间'+(data?'　'+stamp(data.meta.updated)+' 更新':'');
+   if(!d||d.status!=='ok'||!d.items.length){
+     const message=!data?'正在读取本机项目…':d?.status==='missing'?'未找到本地 Codex 项目索引。请确认已在这台电脑使用 Codex 桌面应用。':d?.status==='ok'?'还没有登记本机项目。':'项目索引暂时不可用，其他额度统计不受影响。请稍后刷新。';
+     $('pContent').innerHTML='<div class="empty panel">'+message+'</div>';return;
+   }
+   const priorDay=today;
+   today=stamp(now()).slice(0,10);
+   summary=M.build(d,today,include);
+   focus=summary.list.find(p=>p.key===key)||summary.all;key=focus.key;
+   const year=today.slice(0,4);
+   const years=[...new Set([year,...Object.keys(summary.all.days).map(s=>s.slice(0,4))])].sort().reverse();
+   if(/^\d{4}$/.test(period)&&!years.includes(period))period='half';
+   chart=M.calendar(focus.days,today,period);
+   if(!day||day===priorDay||day<chart.start||day>chart.stop)day=chart.stop;
+   const activeCount=summary.list.filter(p=>p.total).length;
+   const prev=$('pScroller')?.scrollLeft,oldTable=$('pRowsWrap')?.scrollTop||0;
+   const wasSearching=document.activeElement===$('pQuery'),caret=$('pQuery')?.selectionStart;
+   const option=(v,s)=>'<option value="'+esc(v)+'">'+esc(s)+'</option>';
+   const card=(label,v,more)=>`<div class="pCard"><small>${label}</small><div title="${num(v)} Token">${tok(v,true)}</div><small>${more}</small></div>`;
+   $('pContent').innerHTML=`<section class="panel pSummary"><div class="pScope"><label for="pSelect">查看项目</label>
+   <select id="pSelect" aria-label="查看项目">${option('all','全部项目')+summary.list.map(x=>option(x.key,x.name)).join('')}</select>
+   <small>${key==='all'?activeCount+' / '+summary.list.length+' 个项目有用量':focus.count+' 个活跃日 · 最近 '+(focus.last||'暂无记录')}</small></div>
+   ${card('今日 Token',focus.today,today)}${card('历史 Token',focus.past,'截至 '+M.shift(today,-1))}
+   ${card('累计 Token',focus.total,'全部本机可见历史')}</section>
+   <section class="panel pHeat"><div class="between pHeatHead"><div><h2>开发强度日历</h2><p id="pCaption">${esc(focus.name)} · ${chart.keys.length} 个活跃日 · 区间用量 ${fmt(chart.total)} Token</p></div>
+   <div class="toolbar"><button id="pToday" class="btn">今天</button><select id="pRange" aria-label="日历范围">${option('half','近 26 周')+option('year','近 365 天')+years.map(y=>option(y,y+' 年')).join('')}</select></div></div>
+   <div class="pHeatBody"><div class="pCells"><div id="pScroller"><div class="pGrid ${chart.n>30?'pAnnual':''}" id="pGrid" style="--weeks:${chart.n};--side:${chart.n>30?'10px':'12px'}"></div></div>
+   <div class="between pLegend"><span>颜色按本区间有用量的日期分档</span><span>少 ${[0,1,2,3,4].map(l=>'<i class="pLevel'+l+'"></i>').join('')} 多</span></div>
+   </div><div id="pFocus"></div></div></section>
+   <section class="panel pTable"><div class="between rowhead"><h2>项目明细<span class="count" id="pCount"></span></h2><div class="toolbar">
+   <input id="pQuery" type="search" placeholder="搜索项目" aria-label="搜索项目"><select id="pSort" aria-label="项目排序">
+   ${option('total','按累计用量')+option('today','按今日用量')+option('past','按历史用量')+option('picked','按选中日用量')+option('last','按最近活跃')}</select></div></div>
+   <div id="pRowsWrap" class="tablewrap"><table><thead><tr><th>项目名称</th><th class="num">今日 Token</th><th class="num">历史 Token</th><th class="num">累计 Token</th><th class="num" id="pPickedHead"></th><th class="num">活跃天数</th><th>峰值日期</th></tr></thead><tbody id="pRows"></tbody></table></div></section>
+   <div class="pFoot">本机项目合计含归档记录，排除自动审查。未归属项目的 ${fmt(d.excluded)} Token 不计入项目合计。${focus.guessed?'累计用量中'+(include?'含':'已排除')+'按唯一目录名推断的工作树用量 '+fmt(focus.guessed)+' Token。':''}开发强度按每日 Token 统计，不代表实际工时。只展示项目级汇总。</div>`;
+   $('pSelect').value=key;$('pRange').value=period;$('pSort').value=mode;$('pQuery').value=query;
+   $('pSelect').onchange=e=>pickProject(e.target.value);
+   $('pRange').onchange=e=>{period=e.target.value;day='';remember();render(true)};
+   $('pToday').onclick=()=>{period='half';day=today;remember();render(true)};
+   $('pSort').onchange=e=>{mode=e.target.value;table()};
+   $('pQuery').oninput=e=>{query=e.target.value;table()};
+   if(wasSearching){$('pQuery').focus({preventScroll:true});$('pQuery').setSelectionRange(caret,caret)}
+   drawCalendar();detail();table();$('pRowsWrap').scrollTop=oldTable;
+   const scroll=$('pScroller');scroll.scrollLeft=resetScroll||prev==null?scroll.scrollWidth:prev;
+   const ensure=()=>keepVisible(scroll.querySelector('[aria-pressed=true]'));
+   ensure();resize=new ResizeObserver(ensure);resize.observe(scroll);
+ }
+ function pickProject(id){
+   key=id;remember();render();
+   window.scrollTo(0,0);
+ }
+ function pickDay(d,rank=false){
+   if(!d)return;
+   day=d;
+   if(rank){mode='picked';$('pSort').value=mode}
+   const grid=$('pGrid');
+   grid.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
+   const cell=grid.querySelector('[data-day="'+day+'"]');
+   cell?.setAttribute('aria-pressed','true');
+   keepVisible(cell);
+   detail();table();
+ }
+ function drawCalendar(){
+   let html='<div class="pWeekdays">'+['一','','三','','五','','日'].map(v=>'<span>'+v+'</span>').join('')+'</div>';
+   let month='',lastMark=-5;
+   for(let w=0;w<chart.n;w++){
+     const cells=chart.cells.slice(w*7,w*7+7),head=cells.find(c=>c.valid&&c.date.slice(0,7)!==month);
+     let label='';
+     if(head&&w-lastMark>2){month=head.date.slice(0,7);label=Number(month.slice(5))+'月';lastMark=w}
+     html+='<div class="pWeek"><span class="pMonth">'+label+'</span>';
+     for(const c of cells){
+       if(!c.valid){html+='<i class="pBlank"></i>';continue}
+       const desc=c.date+' · '+num(c.value)+' Token';
+       html+='<button type="button" class="pDay pLevel'+c.level+'" data-day="'+c.date+'" aria-label="'+desc+'" aria-pressed="'+(c.date===day)+'" tabindex="'+(c.date===day?0:-1)+'"></button>';
+     }
+     html+='</div>';
+   }
+   const grid=$('pGrid');grid.innerHTML=html;
+   const show=b=>{
+     const tip=$('tip'),rect=b.getBoundingClientRect();
+     tip.textContent=b.getAttribute('aria-label');tip.hidden=false;
+     tip.style.left=Math.min(innerWidth-tip.offsetWidth-8,Math.max(5,rect.left-tip.offsetWidth/2))+'px';
+     tip.style.top=Math.max(6,rect.top-tip.offsetHeight-7)+'px';
+   };
+   const hide=()=>$('tip').hidden=true;
+   grid.onpointerover=e=>{if(e.target.dataset.day)show(e.target)};
+   grid.onpointerout=hide;grid.onfocusout=hide;
+   grid.onclick=e=>{if(e.target.dataset.day){hide();pickDay(e.target.dataset.day,true)}};
+   grid.onkeydown=e=>{
+     const by={ArrowLeft:-7,ArrowRight:7,ArrowUp:-1,ArrowDown:1}[e.key];if(!by||!e.target.dataset.day)return;
+     e.preventDefault();
+     const b=grid.querySelector('[data-day="'+M.shift(e.target.dataset.day,by)+'"]');
+     if(b){pickDay(b.dataset.day,true);b.focus({preventScroll:true});show(b)}
+   };
+ }
+ function detail(){
+   for(const b of $('pGrid').querySelectorAll('[data-day][tabindex="0"]'))b.tabIndex=-1;
+   const b=$('pGrid').querySelector('[data-day="'+day+'"]');if(b)b.tabIndex=0;
+   const v=dayValue(focus),ranking=chart.keys.indexOf(day);
+   const best=chart.keys.slice(0,3);
+   $('pFocus').innerHTML=`<div class="between"><strong>${dateTitle(day)}</strong><small>${ranking<0?'无记录':'区间第 '+(ranking+1)+' 位'}</small></div>
+   <div class="pDaily" title="${num(v)} Token">${tok(v,true)} <em>Token</em></div><div class="pRankTitle">用量最高的日期</div>
+   ${best.map((d,i)=>`<button class="pRank" data-peak="${d}" title="${d} · ${num(focus.days[d])} Token"><span>${i+1}</span>${dateLabel(d)}<i><b style="width:${focus.days[d]*100/focus.days[best[0]]}%"></b></i><strong>${fmt(focus.days[d])}</strong></button>`).join('')||'<small>该区间暂无记录</small>'}`;
+   $('pFocus').onclick=e=>{const b=e.target.closest('[data-peak]');if(b)pickDay(b.dataset.peak,true)};
+ }
+ function listed(){
+   const score=x=>mode==='picked'?dayValue(x):mode==='last'?(Date.parse(x.last)||0):x[mode];
+   return summary.list.filter(p=>p.name.toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>score(b)-score(a)||b.total-a.total||a.name.localeCompare(b.name,'zh-CN'));
+ }
+ function table(){
+   const entries=listed(),max=Math.max(1,...entries.map(p=>p.total));
+   $('pCount').textContent=entries.length+' 个项目';
+   $('pPickedHead').textContent='选中日 '+dateLabel(day);
+   const column=n=>'<td class="num" title="'+num(n)+' Token">'+fmt(n)+'</td>';
+   $('pRows').innerHTML=entries.map(p=>`<tr class="${key===p.key?'pSelected':''}" data-pkey="${p.key}">
+    <td><button class="pName" title="查看 ${esc(p.name)} 的日历">${esc(p.name)}</button><div class="pMeter"><i style="width:${100*p.total/max}%"></i></div></td>
+    ${column(p.today)}${column(p.past)}${column(p.total)}${column(dayValue(p))}
+    <td class="num">${p.count}</td><td>${p.peak?'<button class="link" data-peak="'+p.peak+'">'+p.peak+'</button>':'—'}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">没有匹配的项目</td></tr>';
+   $('pRows').onclick=e=>{
+     const row=e.target.closest('[data-pkey]');if(!row)return;
+     if(e.target.dataset.peak){day=e.target.dataset.peak;period=day.slice(0,4);mode='picked'}
+     pickProject(row.dataset.pkey);
+   };
+ }
+ async function download(){
+   if(!summary)return;
+   const entries=key==='all'?summary.list:[focus];
+   const out=[['项目名称','统计日（北京时间）','今日Token','历史Token（今天以前）','累计Token','活跃天数','峰值日期','按日日期','当日Token','含推断工作树']];
+   for(const p of entries){
+     const days=Object.keys(p.days).sort().reverse();
+     for(const [i,d] of (days.length?days:['']).entries()){
+       out.push([p.name,today,...(i===0?[p.today,p.past,p.total,p.count,p.peak]:['','','','','']),d,p.days[d]||0,include?'是':'否']);
+     }
+   }
+   const quote=v=>'"'+(/^\s*[=+@-]/.test(String(v))?"'":'')+String(v).replaceAll('"','""')+'"';
+   const csv='\ufeff'+out.map(row=>row.map(quote).join(',')).join('\r\n');
+   if(window.quotaDesktop){await window.quotaDesktop.save(csv);return}
+   const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));link.download='Codex-项目用量-'+today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+ }
+ $('overviewTab').onclick=()=>switchTo(false);$('projectTab').onclick=()=>switchTo(true);
+ return {render,switchTo};
+})();

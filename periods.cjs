@@ -124,7 +124,7 @@ function reconcile(rows){
  }
  return mapping;
 }
-function groupRows(rows,meta,mapping){
+function groupRows(rows,meta,mapping,projectUsage){
  const seen=new Set(),known=new Map();let duplicates=0,unplaced=0;
  for(const event of rows){
    const e=event.slice(0,7);
@@ -133,6 +133,10 @@ function groupRows(rows,meta,mapping){
    if(u){
      const k=ac+'|'+u.join('|');
      if(seen.has(k)){e[6]=null;duplicates++}else seen.add(k);
+   }
+   if(projectUsage&&e[6]&&e[2]!=='codex-auto-review'){
+     const [key,inferred]=event[8]||[];
+     projectUsage.push([e[0],key,inferred,e[6][1]+e[6][3]]);
    }
    if(!e[4]||e[5]===null){if(e[6])unplaced++;continue}
    if(!known.has(ac))known.set(ac,[]);
@@ -161,12 +165,14 @@ function groupRows(rows,meta,mapping){
  accounts.sort((a,b)=>order(a,b,meta));
  return {accounts,duplicates,unplaced};
 }
-function summarize({rows,meta}){
+function summarize({rows,meta,projectIndex}){
  const sorted=[...rows].sort((a,b)=>a[0]-b[0]);
  const moves=reconcile(sorted);
- const {accounts,duplicates,unplaced}=groupRows(sorted,meta,moves);
+ const projectUsage=projectIndex?[]:null;
+ const {accounts,duplicates,unplaced}=groupRows(sorted,meta,moves,projectUsage);
+ const projects=projectIndex?require('./projects.cjs').aggregate(projectIndex,projectUsage):null;
  // Send only alternate aggregate rows. Raw identifiers never enter the UI.
  const originalTeams=moves.size?groupRows(sorted,meta,new Map()).accounts.filter(a=>a[0].category==='team'):[];
- return {meta:{...meta,duplicates,unplaced},accounts,originalTeams};
+ return {meta:{...meta,duplicates,unplaced},accounts,originalTeams,projects};
 }
 module.exports={summarize,period,cost};

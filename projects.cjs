@@ -1,0 +1,174 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const idFor=id=>crypto.createHash('sha256').update('project:'+id).digest('hex').slice(0,24);
+const isoDay=t=>new Date(t+28800000).toISOString().slice(0,10);
+function normalize(value){
+ if(typeof value!=='string'||!value)return '';
+ const s=value.replace(/^\\\\\?\\/,'').replaceAll('\\','/');
+ if(!/^(?:[a-z]:\/|\/(?!\/))/i.test(s))return '';
+ const clean=path.posix.normalize(s).replace(/\/+$/,'');
+ if(!clean||/^[a-z]:$/i.test(clean))return '';
+ return /^[a-z]:/i.test(clean)?clean.toLowerCase():clean;
+}
+function rootIndex(entries){
+ const sorted=entries.map(([name,id])=>[normalize(name),id]).filter(([k])=>k)
+   .sort((a,b)=>b[0].length-a[0].length);
+ return input=>{
+   const s=normalize(input);
+   if(!s)return null;
+   let depth=-1,chosen=null;
+   for(const [root,id] of sorted){
+     if(root.length<depth)break;
+     if(s!==root&&!s.startsWith(root+'/'))continue;
+     if(chosen&&chosen!==id)return null;
+     chosen=id;depth=root.length;
+   }
+   return chosen;
+ };
+}
+// Old rollouts can outlive their metadata row. Extract only the cwd scalar
+// from the header. No history entries are deserialized by the project index.
+function headerDirectory(file){
+ let b;
+ if(file.endsWith('.zst'))b=require('node:zlib').zstdDecompressSync(fs.readFileSync(file));
+ else{
+   const fd=fs.openSync(file,'r');
+   try{b=Buffer.alloc(4096);b=b.subarray(0,fs.readSync(fd,b,0,b.length,0))}finally{fs.closeSync(fd)}
+ }
+ const cut=b.indexOf(10);
+ const head=b.toString('utf8',0,Math.min(cut<0?b.length:cut,4096));
+ if(!/^\{"timestamp":"[^"]+",(?:"ordinal":\d+,)?"type":"session_meta","payload":\{/.test(head))return '';
+ const m=head.match(/"cwd":("(?:[^"\\]|\\.)*")/);
+ if(!m)return '';
+ try{return JSON.parse(m[1])}catch{return ''}
+}
+function catalog(root,projects,links,trees,edges){
+ const roots=[],names=new Map();
+ for(const row of projects){
+   const dir=normalize(row.path);
+   if(!dir||!row.id)continue;
+   roots.push([dir,row.id]);
+   if(!names.has(row.id))names.set(row.id,{key:idFor(row.id),name:String(row.name||dir.split('/').at(-1)).slice(0,180)});
+ }
+ const explicit=id=>names.has(id)?id:null,match=rootIndex(roots);
+ const owners=new Map(),parents=new Map(),worktrees=new Map();
+ const record=(p,id)=>{
+   if(!p||!id)return;
+   if(!worktrees.has(p))worktrees.set(p,new Set());
+   worktrees.get(p).add(id);
+ };
+ for(const x of links){
+   if(x.parent)parents.set(x.id,x.parent);
+   const id=explicit(x.project_id)||match(x.cwd);
+   if(id)owners.set(x.id,id);
+ }
+ for(const x of edges)if(!parents.has(x.child))parents.set(x.child,x.parent);
+ for(const x of trees){
+   if(x.host&&x.host!=='local')continue;
+   const id=match(x.repo)||match(x.source)||owners.get(x.id);
+   record(normalize(x.root),id);record(normalize(x.workspace),id);
+ }
+ const bySource=rootIndex([...worktrees].map(([dir,set])=>[dir,set.size===1?[...set][0]:null]));
+ const shortNames=new Map();
+ for(const [r,id] of roots){
+   const leaf=r.split('/').at(-1);
+   if(!shortNames.has(leaf))shortNames.set(leaf,new Set());
+   shortNames.get(leaf).add(id);
+ }
+ const prefix=normalize(path.join(root,'worktrees'))+'/';
+ function managed(cwd){
+   if(!cwd.startsWith(prefix))return null;
+   const parts=cwd.slice(prefix.length).split('/');
+   if(parts.length<2)return null;
+   const wt=prefix+parts.slice(0,2).join('/');
+   if(worktrees.has(wt))return null;
+   const group=shortNames.get(parts[1]);
+   return group?.size===1?[...group][0]:null;
+ }
+ const inferred=new Set();
+ for(const x of links){
+   if(owners.has(x.id))continue;
+   const k=bySource(x.cwd);
+   if(k)owners.set(x.id,k);
+ }
+ // Preserve a unique historical project link for deleted managed worktrees.
+ // Never guess based on similarly named arbitrary folders.
+ const folders=new Map();
+ for(const x of links)folders.set(x.id,normalize(x.cwd));
+ function resolve(id){
+   const seen=new Set(),chain=[];
+   let key=id;
+   while(key&&!owners.has(key)&&!seen.has(key)){
+     seen.add(key);chain.push(key);key=parents.get(key);
+   }
+   let linked=owners.get(key)||null,guess=inferred.has(key);
+   for(const child of chain.reverse()){
+     if(!linked){linked=managed(folders.get(child)||'');guess=!!linked}
+     if(linked){owners.set(child,linked);if(guess)inferred.add(child)}
+   }
+   return owners.get(id);
+ }
+ const byId=new Map();
+ for(const x of links){
+   const project=names.get(resolve(x.id));
+   if(project)byId.set(x.id.toLowerCase(),[project.key,inferred.has(x.id)]);
+ }
+ return {status:'ok',items:[...names.values()],lookup(file,allowHeader=false){
+   const m=path.basename(file).match(/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\.jsonl(?:\.zst)?$/i);
+   if(!m)return;
+   const id=m[1].toLowerCase();
+   if(byId.has(id)||folders.has(id)||!allowHeader)return byId.get(id);
+   try{
+     const folder=normalize(headerDirectory(file)),sure=match(folder)||bySource(folder);
+     const proj=names.get(sure||managed(folder));
+     if(proj)return [proj.key,!sure];
+   }catch{/* Unavailable metadata must not invalidate a cached token count. */}
+   return undefined;
+ }};
+}
+function loadCatalog(root){
+ const empty=status=>({status,items:[],lookup:()=>undefined});
+ let db;
+ try{
+   const file=fs.readdirSync(root).filter(x=>/^state_\d+\.sqlite$/.test(x))
+     .sort((a,b)=>Number(b.slice(6,-7))-Number(a.slice(6,-7)))[0];
+   if(!file)return empty('missing');
+   const {DatabaseSync}=require('node:sqlite');
+   db=new DatabaseSync(path.join(root,file),{readOnly:true,timeout:1500});
+   db.exec('PRAGMA query_only=ON; PRAGMA busy_timeout=1500; BEGIN');
+   const all=sql=>db.prepare(sql).all();
+   const cols=name=>new Set(all('PRAGMA table_info('+name+')').map(x=>x.name));
+   const p=cols('projects'),t=cols('threads');
+   if(!p.has('id')||!t.has('cwd')||!cols('project_roots').has('path'))return empty('unsupported');
+   const projects=all('SELECT p.id,p.name,r.path FROM projects p JOIN project_roots r ON p.id=r.project_id ORDER BY '+(p.has('position')?'p.position,':'')+'p.id');
+   // Read only association columns. No titles, user messages, previews or search indexes.
+   const links=all('SELECT id,cwd,'+(t.has('project_id')?'project_id':'NULL AS project_id')+','+
+     (t.has('attached_thread_parent_id')?'attached_thread_parent_id':'NULL')+' AS parent FROM threads');
+   const edges=cols('thread_spawn_edges').has('parent_thread_id')?
+       all('SELECT parent_thread_id AS parent,child_thread_id AS child FROM thread_spawn_edges'):[];
+   let trees=[];
+   if(cols('thread_attachments').has('payload')){
+     trees=all("SELECT thread_id AS id, json_extract(w,'$.hostId') AS host, json_extract(w,'$.root') AS root, "+
+       "json_extract(w,'$.workspaceRoot') AS workspace,json_extract(w,'$.sourceCwd') AS source, "+
+       "json_extract(w,'$.recovery.repository') AS repo FROM ("+
+       "SELECT thread_id,CASE WHEN attachment_type='archived_worktree' THEN json_extract(payload,'$.worktree') ELSE payload END AS w "+
+       "FROM thread_attachments WHERE attachment_type IN ('worktree','archived_worktree') AND json_valid(payload)) WHERE json_valid(w)");
+   }
+   db.exec('COMMIT');
+   return catalog(root,projects,links,trees,edges);
+ }catch{return empty('unavailable')}
+ finally{if(db)db.close()}
+}
+function aggregate(index,usage){
+ const projects=new Map(index.items.map(p=>[p.key,{key:p.key,name:p.name,days:{},inferred:0,guessDays:{}}]));
+ let attributed=0,excluded=0;
+ for(const [time,key,guess,n] of usage){
+   const row=projects.get(key);
+   if(!row){excluded+=n;continue}
+   const day=isoDay(time);
+   row.days[day]=(row.days[day]||0)+n;attributed+=n;
+   if(guess){row.inferred+=n;row.guessDays[day]=(row.guessDays[day]||0)+n}
+ }
+ return {status:index.status,items:[...projects.values()],attributed,excluded};
+}
+module.exports={normalize,rootIndex,catalog,loadCatalog,aggregate,isoDay};

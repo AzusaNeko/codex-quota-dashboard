@@ -15,7 +15,12 @@ const old=data.slice(2).map(entry=>{
  return item;
 });
 data.splice(2,0,...old);
-fs.writeFileSync(path.join(root,'sessions','fixture.jsonl'),data.map(e=>JSON.stringify({timestamp:new Date().toISOString(),...e})).join('\n'));
+const id=require('node:crypto').randomUUID();
+const db=new (require('node:sqlite').DatabaseSync)(path.join(root,'state_5.sqlite'));
+db.exec("CREATE TABLE projects(id TEXT,name TEXT,position INTEGER); CREATE TABLE project_roots(project_id TEXT,path TEXT); CREATE TABLE threads(id TEXT,cwd TEXT,project_id TEXT); INSERT INTO projects VALUES('p','Demo',0); INSERT INTO project_roots VALUES('p','/tmp/demo')");
+db.prepare("INSERT INTO threads VALUES(?,'/tmp/demo','p')").run(id);
+db.close();
+fs.writeFileSync(path.join(root,'sessions','rollout-'+id+'.jsonl'),data.map(e=>JSON.stringify({timestamp:new Date().toISOString(),...e})).join('\n'));
 process.env.QUOTA_OFFLINE='1';
 app.setPath('appData',root);
 app.setPath('userData',root);
@@ -29,6 +34,12 @@ app.whenReady().then(async()=>{
  const read=(w,code)=>find(w).webContents.executeJavaScript(code);
  const dash=code=>read('index.html',code),bar=code=>read('float.html',code);
  while(!await dash("document.querySelector('tbody tr')!==null"))await pause(200);
+ await dash("document.getElementById('projectTab').click()");
+ assert(await dash("data.projects.attributed===1440 && document.querySelectorAll('#pRows tr').length===1 && document.querySelector('.pName').textContent==='Demo'"));
+ await dash("document.querySelector('.pName').click();document.querySelector('.pRank').click()");
+ assert(await dash("document.querySelectorAll('.pDay').length===182 && document.querySelector('#pSort').value==='picked'"));
+ await dash("document.getElementById('overviewTab').click()");
+ console.log('PASS: project totals, daily heatmap and peak day selection');
  const widget=find('float.html');
  assert(await bar("document.querySelectorAll('aside button').length===2&&!document.getElementById('menu')"));
  assert(await bar("document.getElementById('minimize').getBoundingClientRect().bottom < document.getElementById('open').getBoundingClientRect().top"));
