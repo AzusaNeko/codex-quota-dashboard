@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+*.exe
+*.zip
+*.dpapi
+*.key
+*.pfx
+*.pem
+!release-public.pem
+*.csv
+*.jsonl*
+snapshot*.html
+*.log
+update.json
+.env*

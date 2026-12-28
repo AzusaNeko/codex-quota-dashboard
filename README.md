@@ -1,34 +1,53 @@
-# Codex 额度看板 1.2.0
+# Codex 额度看板 · Codex Quota Dashboard
 
-双击桌面的「Codex 额度看板」启动悬浮条。运行时再次双击桌面图标，可直接打开完整看板。应用只读本机的 Codex 记录，不需要 API Key、浏览器或单独安装 Node.js。安装包仅面向 64 位 Windows 当前用户。
+[下载 Windows x64 桌面版](https://github.com/AzusaNeko/codex-quota-dashboard/releases/latest) · [版本记录](https://github.com/AzusaNeko/codex-quota-dashboard/releases) · [MIT](LICENSE)
 
-## 悬浮条和日历
+通过 Windows 悬浮条查看本机最后记录的剩余额度，用重置日历对比每轮实际 Token、按 API 价格折算的人民币金额和满周估算。支持提前重置、跨月记录和 CSV 导出，无需提供密钥。独立社区项目，与 OpenAI 无隶属关系。
 
-- 按住悬浮条的用量区域拖动，松开后记住位置。双击用量区域或点右上角展开图标进入看板。关闭或最小化窗口会收回悬浮条。
-- 点悬浮条的日期直达预计下次重置日。点完整看板中的「重置日历」查看当月历史。蓝色代表已有记录的重置日，绿色虚线代表预计下次重置。选择日期可查看当天各周期的估算与明细。重置时间按本机记录推算，提前重置会改变下次日期。
-- 右键悬浮条或点击「…」可切换置顶和紧凑模式、恢复默认位置、刷新或退出。应用不随 Windows 自动启动。
-- 估算按有效百分点动态更新。0 点待积累，1 至 4 点可信度低，5 至 19 点可信度中等，20 点起可信度较高。可信度只表示样本量。如排除的百分点超过有效样本的四分之一，额外提示缺口较多。实际用量、估算和 API 等值各自独立。
-- 可在 Windows 已安装的应用中卸载。卸载前请先通过悬浮条菜单退出。
+A Windows desktop widget and local dashboard for Codex usage. Compare reset windows, review sample gaps and export usage history without providing an API key. The interface is in Simplified Chinese. Estimates are derived from local logs and can differ from account-wide usage.
 
-## 网页版（可选）
+## 快速开始
 
-双击同目录的 **启动额度看板.cmd**。页面在本机浏览器打开，地址为 http://127.0.0.1:47821/ 。保留整个 CodexQuota 文件夹。需要 Node.js 24，当前电脑已安装。关闭全部看板标签页后约 15 分钟，本地服务会自动停止。下次双击即可重启，无需安装数据库或输入密钥。
+1. 在 Releases 下载最新的 `CodexQuota-版本号-win-x64.exe` 并运行。安装范围为当前 Windows 用户。无需单独安装 Node.js。
+2. 双击桌面「Codex 额度看板」。拖动调整悬浮条位置，双击用量区域展开，点击日期打开重置日历。蓝色为根据本机记录推算的重置日，绿色虚线为预计下次重置日。
+3. 在「启动与更新」里选择是否随 Windows 登录启动。右键悬浮条可切换置顶、紧凑模式、恢复位置或退出。关闭主窗口会收回悬浮条。
+4. 选择账号分组和套餐，在图表或表格中点击一个周期查看有效样本、跳过的百分点、模型明细及按日用量。导出范围跟随当前筛选。
 
-## 查看每一轮额度
+## 怎样理解数字
 
-- 在「各周期对比」里选择「满周估算」或「满周等值」。点击某根柱形或一行历史记录，可查看每 1% 对应的 Token、当轮估算、跳变时刻、模型和日期明细。
-- 顶部切换本机账号分组。重置记录可以筛选套餐、按时间排序，图表跟随套餐筛选，顶部始终展示所选分组的最新记录。导出 CSV 使用当前表格的筛选和排序。
-- 「统计口径与设置」可修改汇率。默认按 2026 年 12 月 28 日 1 美元兑 6.7017 元换算，更新只保存在当前应用或浏览器。文件夹外的 HTML 是交付时快照，不会实时更新。
+| 指标 | 计算方法 |
+| --- | --- |
+| 剩余百分比 | 使用本机最后观测到的周窗口读数。没有近期记录时可能滞后。 |
+| 本轮 Token | 按累计计数去重，输入已包含缓存，输出已包含推理。自动审查另列。 |
+| 满周估算 | 有效区间的本机 Token 合计 ÷ 有效百分点数 × 100。忽略不完整的首尾、非连续跳变、无调用和超过三小时的区间。 |
+| 可信度 | 0 点不估算，1–4 点低，5–19 点中等，20 点起较高。跳过点数多于有效点数的四分之一时另标记缺口。分档仅表示样本量。 |
+| API 等值 | 按请求分别计算普通输入、缓存输入、输出和长上下文价格，可设置汇率。基准不含加速、工具和额外写入费用。 |
 
-## 数据范围与误差
+周窗口按预定重置时间聚合，容许两分钟抖动。起点由窗口结束时间减七天推算。其他设备、ChatGPT 共享用量和速度模式都可能影响结果，无法还原没有记录的完整周期。估算不代表官方固定额度、余额或真实账单。
 
-应用读取 CODEX_HOME 指向的目录，默认读取当前 Windows 用户 .codex 目录中的 sessions 和 archived_sessions，支持 .jsonl 及 .jsonl.zst。仅处理会话标识、模型、计数和时间等元数据。只监听本机回环地址。自动刷新每分钟检查一次文件变化，首次索引可能用时约半分钟。统计索引位于 %LOCALAPPDATA%\QuotaLocal\v1，按文件变动重建，不写入 Codex 原始会话。缓存、导出和快照含个人使用量，请妥善保存。
+模型单价见 [periods.cjs](periods.cjs)，基准日为 2026-12-28。参阅 [OpenAI API 价格](https://developers.openai.com/api/docs/pricing) 和 [共享用量说明](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)。
 
-显示的是本机最后一次记录到的账号周进度。若在其他设备或 ChatGPT 有新消耗，需等本机下次获得用量读数后才会反映。编号取决于当前排序，分组依据会话创建账号和套餐类别。周窗口按服务器给出的预定结束时间归组，允许两分钟偏差。按结束时间减七天推算开始日期，提前重置时以前一轮的末次可见读数为准。无本机记录的整轮无法补出。配置更新或套餐切换也可能改变窗口。
+## 隐私与更新
 
-每一轮只取完整、相邻的 1 个百分点区间，略过首尾残段、跨度超过三小时、跳变或无调用区间。仅在没有完整有效样本时显示待积累。平均每点 Token × 100 即满周估算。样本以你当时的模型、输入复用和任务结构为准，不能用于证明官方增减配额。
+应用从 `CODEX_HOME` 或当前用户的 `.codex` 读取 sessions 与 archived_sessions，包括压缩归档。统计索引放在 `%LOCALAPPDATA%\QuotaLocal\v1`，不在索引中保存对话正文或 API 密钥。请妥善保管本机缓存及导出文件。桌面版无需本地 HTTP 服务。
 
-费用按每次调用的普通输入、缓存输入、输出分别计价，输入超过 27.2 万时使用长上下文价格。参照 2026 年 12 月 28 日 OpenAI API 标准速度。估算不含额外缓存写入、工具费或加速费用，详情给出 30 分钟缓存写入的额外情景。自动审查另计，未知模型只统计 Token。模型单价见 periods.cjs。不能将折算额用于支付，也不会消耗赠送的 API 余额。
+自动更新默认开启。启动后和每 6 小时读取本仓库最新正式版的 update.json，访问 GitHub 及其资源服务器，不上传本机统计或会话。只有通过内置 Ed25519 公钥验签、版本比较、大小和 SHA-256 校验后才可安装。可点「立即重启更新」，也可选择托盘的「更新并退出」。已关闭自动更新时可手动检查。离线可继续使用看板。签名用于应用内验证，安装程序没有 Windows Authenticode 证书。
 
-- [API 价格](https://developers.openai.com/api/docs/pricing)
-- [共享用量说明](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)
+## 开发与构建
+
+- 运行网页版需要 Node.js 24，执行 `node server.cjs` 后访问 `http://127.0.0.1:47821/`。运行 `node --test dashboard.test.cjs` 执行合成数据测试。请勿提交本地快照、会话或私钥。
+- Windows 打包使用 PowerShell 7、7-Zip、Node.js 24、Electron 43.4.1 x64、electron-builder 的 winCodeSign 2.6.0 和 NSIS 3.0.4.1。先运行 `pwsh -File prepare-build.ps1` 从上游下载并校验构建工具。已有对应 electron-builder 缓存时可直接构建。
+- 在空白构建目录运行以下命令。生成物仅含应用文件和运行环境。
+
+```powershell
+$v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+./build-desktop.ps1 -Stage "$PWD/dist/runtime" -Output "$PWD/dist/CodexQuota-$v-win-x64.exe"
+```
+
+### 发布维护
+
+分叉发布前将 updates.cjs 的仓库地址改为自己的地址、替换公钥、调整应用标识及安装位置。用 `./release-key.ps1 -Generate` 初始化发布密钥。私钥只保存在当前发布者的 Windows 用户目录并由 DPAPI 保护，请自行安全备份。不要在每次发布时重新生成。普通用户无需生成密钥。
+
+更新 package.json 中的版本号，构建后运行 `./release-key.ps1 -Installer "$PWD/dist/CodexQuota-$v-win-x64.exe" -Manifest "$PWD/dist/update.json"`。将安装包与签名清单一同上传到标签 `v版本号` 对应的正式 Release。保留稳定版标签与附件名，发布前先测试。
+
+源码采用 MIT 许可证。随安装包分发的 Electron 和 Chromium 组件保留各自许可证。

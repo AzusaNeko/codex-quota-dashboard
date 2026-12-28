@@ -56,6 +56,7 @@ $('calendar').onclick=()=>openCalendar(false);
 $('fold').onclick=()=>window.quotaDesktop.fold();
 window.quotaDesktop.command(name=>{
  if($('modal').open){$('modal').close();calendarOpen=false}
+ if(name==='updates')openUpdates();
  if(name==='calendar'){
    if(data)openCalendar(true);else wantCalendar=true;
  }
@@ -67,3 +68,42 @@ function syncBar(){
  if(wantCalendar){wantCalendar=false;openCalendar(true)}
  else if(calendarOpen&&$('modal').open)paintCalendar();
 }
+
+const optsButton=document.createElement('button');
+optsButton.className='folded'; optsButton.id='options';
+optsButton.textContent='启动与更新';
+$('help').before(optsButton);
+optsButton.onclick=()=>openUpdates();
+let optionsState;
+function setOptions(info){
+ optionsState=info;
+ optsButton.textContent=info.stage==='ready'?'新版 '+info.next+' 可用':'启动与更新';
+ if(!$('updateState'))return;
+ $('startup').checked=info.startup;
+ $('automatic').checked=info.auto;
+ $('updateState').textContent=info.info||'等待检查';
+ $('updateAction').textContent=info.stage==='ready'?'立即重启更新':'检查更新';
+ $('updateAction').disabled=['checking','downloading','installing'].includes(info.stage);
+}
+async function changeOption(name,value){
+ try{setOptions(await window.quotaDesktop.options(name,value))}
+ catch{if($('updateState'))$('updateState').textContent='操作未完成，请稍后再试。'}
+}
+function openUpdates(){
+ modal('启动与更新',
+  '<h3>Codex 额度看板 · v'+(optionsState?.version||'')+'</h3>'+
+  '<label class="between line">登录 Windows 后启动悬浮条<input type="checkbox" id="startup" style="width:18px;min-height:18px;height:18px"></label>'+
+  '<label class="between line">自动检查、下载并在退出时更新<input type="checkbox" id="automatic" style="width:18px;min-height:18px;height:18px"></label>'+
+  '<p>启动后和每 6 小时检查一次 GitHub 正式版。只下载通过签名验证的更新。关闭主窗口会收起到悬浮条，选择托盘菜单的「更新并退出」才会退出。</p>'+
+  '<div class="plotdetail"><div id="updateState" role="status"></div></div>'+
+  '<div class="between"><button id="repo" class="link">查看 GitHub 源码</button><button class="btn primary" id="updateAction">检查更新</button></div>'+
+  '<h3>隐私</h3><p>检查和下载只访问 GitHub 及其发布资源服务器，不上传用量、会话或密钥。关闭自动更新后仍可手动检查。</p>');
+ if(optionsState)setOptions(optionsState);
+ $('startup').onchange=e=>changeOption('startup',e.target.checked);
+ $('automatic').onchange=e=>changeOption('auto',e.target.checked);
+ $('updateAction').onclick=()=>changeOption(optionsState?.stage==='ready'?'install':'check');
+ $('repo').onclick=()=>changeOption('repo');
+ changeOption('read');
+}
+window.quotaDesktop.changed(setOptions);
+changeOption('read');

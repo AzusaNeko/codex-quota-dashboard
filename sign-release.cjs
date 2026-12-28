@@ -1,0 +1,13 @@
+'use strict';
+const fs=require('node:fs'),crypto=require('node:crypto'),path=require('node:path');
+const {version}=require('./package.json');
+const [file,out]=process.argv.slice(2);
+const key=crypto.createPrivateKey({key:Buffer.from(fs.readFileSync(0,'utf8').trim(),'base64'),format:'der',type:'pkcs8'});
+const pub=fs.readFileSync(path.join(__dirname,'release-public.pem'));
+const data=fs.readFileSync(file);
+if(path.basename(file)!=='CodexQuota-'+version+'-win-x64.exe')throw Error('Unexpected installer file name');
+const payload=JSON.stringify({product:'CodexQuota-win-x64',version,bytes:data.length,sha256:crypto.createHash('sha256').update(data).digest('hex')});
+const signature=crypto.sign(null,Buffer.from(payload),key);
+if(!crypto.verify(null,Buffer.from(payload),pub,signature))throw Error('Wrong publisher key');
+fs.writeFileSync(out,JSON.stringify({payload,signature:signature.toString('base64')},null,2)+'\n');
+console.log('Signed '+payload);

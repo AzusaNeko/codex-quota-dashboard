@@ -67,6 +67,58 @@ function expand(cmd='show'){
  if(prefs.max&&!main.isMaximized())main.maximize();
  main.show();main.focus();bar.hide();main.webContents.send('dashboard:command',cmd);
 }
+
+const {createUpdater,allowed,releases}=require('./updates.cjs');
+const version=require('./package.json').version;
+const login={name:'CodexQuotaDesktop',path:process.execPath,args:['--autostart']};
+let updates;
+function autoStart(){
+ return app.getLoginItemSettings(login).openAtLogin;
+}
+function appInfo(){
+ return {...updates.status(),auto:prefs.auto!==false,startup:autoStart()};
+}
+function announce(){
+ if(main&&!main.isDestroyed()&&!main.webContents.isLoadingMainFrame()){
+   main.webContents.send('desktop:info',appInfo());
+ }
+}
+function setupUpdates(){
+ const updateSession=session.fromPartition('quota-release');
+ updateSession.setPermissionRequestHandler((_w,_p,cb)=>cb(false));
+ updateSession.webRequest.onBeforeRequest((e,cb)=>{
+   let ok=false;try{ok=allowed(e.url)}catch{}
+   cb({cancel:!ok});
+ });
+ updates=createUpdater({version,dir:path.join(userData,'updates'),fetcher:(...args)=>updateSession.fetch(...args),changed:announce});
+ const check=()=>{if(prefs.auto!==false)updates.check()};
+ setTimeout(check,12000).unref();
+ setInterval(check,6*3600000).unref();
+ ipcMain.handle('desktop:options',async(e,name,enabled)=>{
+   verify(e);
+   if(name==='check')updates.check();
+   if(name==='startup'&&typeof enabled==='boolean'){
+     app.setLoginItemSettings({...login,openAtLogin:enabled});
+   }
+   if(name==='auto'&&typeof enabled==='boolean'){
+     prefs.auto=enabled;persist();
+     if(enabled)updates.check();
+   }
+   if(name==='install')void installNow();
+   if(name==='repo')shell.openExternal(releases.split('/releases/')[0]).catch(()=>{});
+   return appInfo();
+ });
+}
+async function installNow(){
+ if(updates.status().stage!=='ready')return;
+ if(await updates.install(true))app.quit();
+}
+async function exitDashboard(){
+ if(updates.status().stage==='installing')return;
+ if(prefs.auto!==false&&updates.status().stage==='ready')await updates.install(false);
+ app.quit();
+}
+
 function menu(){
  return Menu.buildFromTemplate([
  {label:'打开完整看板',click:()=>expand()},
@@ -78,7 +130,9 @@ function menu(){
  {label:'恢复默认位置',click:()=>{const b=position(true);prefs.x=b.x;prefs.y=b.y;bar.setBounds(b);persist();fold()}},
  {label:'立即刷新',click:()=>scan()},
  {type:'separator'},
- {label:'退出看板',click:()=>app.quit()}]);
+ {label:'启动与更新 · v'+version,click:()=>expand('updates')},
+ ...(updates.status().stage==='ready'?[{label:'立即更新到 '+updates.status().next,click:installNow}]:[]),
+ {label:prefs.auto!==false&&updates.status().stage==='ready'?'更新并退出':'退出看板',click:exitDashboard}]);
 }
 function makeBar(){
  bar=new BrowserWindow({...position(),title:'Codex 额度悬浮条',icon:smallIcon,show:false,frame:false,transparent:true,
@@ -174,12 +228,13 @@ async function start(){
  });
  main.on('minimize',()=>{if(!leaving)fold()});
  scan();
+ setupUpdates();
  await Promise.all([makeBar(),main.loadFile(index)]);
  ready=true;if(queued!=='none')expand(queued);else fold();
 }
 if(!app.requestSingleInstanceLock())app.quit();
 else {
- app.on('second-instance',()=>expand());
+ app.on('second-instance',(_e,args)=>{if(!args.includes('--autostart'))expand()});
  app.on('before-quit',()=>{leaving=true;tray?.destroy()});
  app.on('window-all-closed',()=>{worker?.terminate();app.quit()});
  app.whenReady().then(start).catch(e=>{dialog.showErrorBox(title,'启动失败\n'+e.message);app.quit()});
