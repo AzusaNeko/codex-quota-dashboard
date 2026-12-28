@@ -15,7 +15,7 @@ mkdir -p dist
 work=$(mktemp -d "$PWD/dist/tmp.XXXXXX")
 dmg="$PWD/dist/CodexQuota-$version-mac-$arch.dmg"
 zip="$work/electron.zip"
-curl -Lf --retry 4 --retry-all-errors "https://github.com/electron/electron/releases/download/v43.4.1/electron-v43.4.1-darwin-$arch.zip" -o "$zip"
+curl -Lf --connect-timeout 20 --max-time 180 --retry 4 --retry-all-errors "https://github.com/electron/electron/releases/download/v43.4.1/electron-v43.4.1-darwin-$arch.zip" -o "$zip"
 echo "$sha  $zip" | shasum -a 256 -c -
 ditto -x -k "$zip" "$work"
 mkdir "$work/image"
@@ -29,10 +29,14 @@ node --check "$work/ui/renderer.js"
 node mac-icons.cjs "$work"
 cp "$work/"trayTemplate*.png "$work/ui/"
 # Exercise the unmodified desktop entry points before signing and packaging.
+export QUOTA_OFFLINE=1
 export CODEX_HOME="$work/fixtures"
 export QUOTA_CACHE="$work/fixture-cache"
 export QUOTA_UI="$work/ui"
-"$work/Electron.app/Contents/MacOS/Electron" "$PWD/smoke-desktop.cjs"
+python3 - "$work/Electron.app/Contents/MacOS/Electron" "$PWD/smoke-desktop.cjs" <<'PY'
+import subprocess,sys
+subprocess.run(sys.argv[1:],timeout=90,check=True)
+PY
 mv "$work/Electron.app" "$app"
 mv "$work/ui" "$ui"
 mv "$resources/default_app.asar" "$work/default_app.asar"
@@ -64,23 +68,40 @@ mount="$work/check"
 mkdir "$mount"
 hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg"
 trap 'hdiutil detach "$mount"' EXIT
+echo "Mounted image, checking signature"
 codesign --verify --deep --strict "$mount/Codex Quota.app"
 test -x "$mount/Codex Quota.app/Contents/MacOS/CodexQuota"
 test -f "$mount/Codex Quota.app/Contents/Resources/app/main.cjs"
 test -L "$mount/Applications"
 # Start the actual signed app from the mounted image, with the local synthetic session.
 export QUOTA_CACHE="$work/packaged-cache"
-"$mount/Codex Quota.app/Contents/MacOS/CodexQuota" > "$work/launch.log" 2>&1 &
-pid=$!
-for i in {1..40}; do
-  if ! kill -0 "$pid" 2>/dev/null; then cat "$work/launch.log";exit 1;fi
-  if compgen -G "$QUOTA_CACHE/*.json" >/dev/null; then break;fi
-  sleep 0.25
-done
-sleep 1
-kill -0 "$pid"
-kill -TERM "$pid"
-wait "$pid" || true
-if ! compgen -G "$QUOTA_CACHE/*.json" >/dev/null; then cat "$work/launch.log";exit 1;fi
+echo "Checking signed $arch app with isolated offline data"
+python3 - "$mount/Codex Quota.app/Contents/MacOS/CodexQuota" <<'PY'
+import subprocess,sys,os,json,time,pathlib
+cache=pathlib.Path(os.environ["QUOTA_CACHE"])
+p=subprocess.Popen([sys.argv[1]],start_new_session=True)
+try:
+    for _ in range(80):
+        if p.poll() is not None:
+            raise RuntimeError(f"Early exit: {p.returncode}")
+        if any(len(json.loads(f.read_text()).get("events",[]))==6 for f in cache.glob("*.json")):
+            break
+        time.sleep(0.25)
+    else:
+        raise RuntimeError("Packaged reader did not index the six test events")
+    time.sleep(1)
+    if p.poll() is not None:
+        raise RuntimeError("App exited after indexing")
+    print("Index contents verified",flush=True)
+finally:
+    if p.poll() is None:
+        p.terminate()
+        try:
+            p.wait(timeout=8)
+        except subprocess.TimeoutExpired:
+            print("Closing the isolated smoke-test process after the quit deadline",flush=True)
+            p.kill()
+            p.wait(timeout=5)
+PY
 echo "PASS: mounted DMG ran and indexed the synthetic session on $arch"
 shasum -a 256 "$dmg"

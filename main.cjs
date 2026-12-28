@@ -138,7 +138,7 @@ function setupUpdates(){
    const error=await shell.openPath(file);
    if(error)throw Error('disk image');
  }:undefined,dir:path.join(userData,'updates'),fetcher:(...args)=>updateSession.fetch(...args),changed:announce});
- const check=()=>{if(prefs.auto!==false)updates.check()};
+ const check=()=>{if(prefs.auto!==false&&process.env.QUOTA_OFFLINE!=='1')updates.check()};
  setTimeout(check,12000).unref();
  setInterval(check,6*3600000).unref();
  ipcMain.handle('desktop:options',async(e,name,enabled)=>{
