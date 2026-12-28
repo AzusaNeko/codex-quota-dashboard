@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,dialog}=require('electron');
+const {app,BrowserWindow,dialog,Tray}=require('electron');
 const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
 const root=process.env.CODEX_HOME, ui=process.env.QUOTA_UI;
 assert(root&&ui&&path.isAbsolute(root)&&path.isAbsolute(ui)&&root.endsWith('fixtures'));
@@ -27,6 +27,9 @@ app.setPath('userData',root);
 dialog.showErrorBox=(a,b)=>{console.error(a,b);app.exit(1)};
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const timeout=setTimeout(()=>{console.error('Window smoke test timed out');app.exit(1)},45000);
+let tray;
+const setTip=Tray.prototype.setToolTip;
+Tray.prototype.setToolTip=function(...args){tray=this;return setTip.apply(this,args)};
 require(path.join(ui,'main.cjs'));
 app.whenReady().then(async()=>{
  const find=f=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith('/'+f));
@@ -72,6 +75,22 @@ app.whenReady().then(async()=>{
  app.emit('second-instance',{},[]);
  while(!widget.isVisible())await pause(100);
  assert(widget.isAlwaysOnTop());
+ const dashboard=find('index.html');
+ const openTray=async()=>{
+   tray.emit('click',{});
+   await pause(180);
+   assert(dashboard.isVisible()&&!widget.isVisible());
+ };
+ await openTray();
+ await openTray();
+ await dash("document.getElementById('fold').click()");
+ while(!widget.isVisible())await pause(100);
+ await bar("document.getElementById('minimize').click()");
+ while(widget.isVisible())await pause(100);
+ await openTray();
+ await dash("document.getElementById('fold').click()");
+ while(!widget.isVisible())await pause(100);
+ console.log('PASS: tray opens dashboard directly, repeated and after hiding widget');
  console.log('PASS: account preferences, minimize to menu bar, restore and keep pin');
  widget.setAlwaysOnTop(false);
  await dash("changeOption('read')");

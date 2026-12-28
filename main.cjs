@@ -183,7 +183,12 @@ function expand(cmd='show'){
  if(main.isMinimized())main.restore();
  if(prefs.max&&!main.isMaximized())main.maximize();
  minimizedToTray=false;
- main.show();main.focus();bar.hide();main.webContents.send('dashboard:command',cmd);
+ if(!main.isVisible()){
+   main.show();
+   // Windows may consume the first ShowWindow call with a hidden startup flag.
+   if(!mac&&!main.isVisible())main.show();
+ }
+ main.focus();bar.hide();main.webContents.send('dashboard:command',cmd);
 }
 
 const {createUpdater,allowed,releases}=require('./updates.cjs');
@@ -313,7 +318,10 @@ function makeBar(){
  tray=new Tray(smallIcon);
  if(mac)bar.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:false});
  tray.setToolTip(title);
- tray.on('click',()=>main.isVisible()?fold():restoreOrOpen());
+ tray.on('click',()=>{
+   if(ready&&main.isVisible()&&!main.isMinimized()){main.focus();return}
+   expand();
+ });
  tray.on('right-click',()=>tray.popUpContextMenu(menu()));
  for(const name of ['display-removed','display-metrics-changed'])screen.on(name,()=>{if(!bar.isDestroyed())bar.setBounds(position())});
  setInterval(()=>{if(!state.busy&&Date.now()-(state.data?.meta.updated||0)>=60000)scan();barData()},15000).unref();
