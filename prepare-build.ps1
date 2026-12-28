@@ -17,7 +17,7 @@ function Get-BuildFile($dir,$url,$sha){
   if((Get-FileHash -LiteralPath $file).Hash -ne $sha){throw "Unexpected SHA-256 for $name"}
   return $file
 }
-$zip=Get-BuildFile "$local\electron\Cache" 'https://github.com/electron/electron/releases/download/v43.4.1/electron-v43.4.1-win32-x64.zip' 'C2EF9A5F65472C34D14BD3E67B7D14E66B0C01F124ABA45263D6A4232160E13A'
+
 foreach($item in @(
   @{name='winCodeSign-2.6.0';tool='rcedit-x64.exe';sha='CDAEC7154DDA7CC31F88D886E2489379A0625A737D610B5AE7F62A12F16743A4'},
   @{name='nsis-3.0.4.1';tool='makensis.exe';sha='9877DF902530F96357D13A7A31AE2B9DF67F48B11FFC9A1700A7C961574EC5FA'}
@@ -31,4 +31,4 @@ foreach($item in @(
     if($LASTEXITCODE){throw "Could not extract $name"}
   }
 }
-Write-Host 'Build archives verified.'
+Write-Host 'Packaging tools verified.'

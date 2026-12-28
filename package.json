@@ -1,9 +1,12 @@
 {
   "name": "codex-quota-desktop",
   "productName": "Codex 额度看板",
-  "version": "1.12.0",
+  "version": "2.0.0",
   "private": true,
   "license": "MIT",
   "repository": "github:AzusaNeko/codex-quota-dashboard",
-  "main": "main.cjs"
+  "scripts": {
+    "test": "node --test dashboard.test.cjs",
+    "stage": "node stage.cjs"
+  }
 }

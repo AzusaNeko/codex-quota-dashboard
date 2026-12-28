@@ -19,11 +19,17 @@ A Windows and macOS desktop widget and local dashboard for Codex usage. Compare 
 3. 在「设置与更新」里选择是否随系统登录启动。右键悬浮条可切换置顶、紧凑模式、恢复位置或退出。每次启动悬浮条默认置顶。临时取消置顶后，点看板右上角「恢复置顶」即可重新置顶并收起看板。最小化、关闭主窗口或从托盘右键菜单收起看板会保留本次取消置顶的状态。
 4. 选择账号分组和套餐，在图表或表格中点击一个周期查看有效样本、跳过的百分点、模型明细及按日用量。导出范围跟随当前筛选。
 
+## Tauri 桌面版
+
+2.0 起使用 Tauri 2。Windows 悬浮条由原生窗口绘制，完整看板使用 Microsoft Edge WebView2 运行时（Windows 10/11 需要已安装 WebView2）。macOS 使用系统 WKWebView。安装包内置独立 Node.js 24 计量服务和短时扫描进程，保留双数据源、项目与模型统计、Tibo.watch、签名更新和系统托盘，无需另装 Node.js。
+
+安装前退出正在运行的旧版。沿用原来的数据目录、计量缓存和更新通道。首次启动尝试从旧版偏好库的临时副本中迁移汇率、账号分组和项目选择。旧版偏好库保持不变，迁移失败时可重新设置偏好，用量历史不依赖偏好库。macOS 需 13.5 或更高版本，升级后请在设置中核对登录启动权限。
+
 ## 后台运行与内存
 
 启动时只创建悬浮条。收起、关闭或最小化看板后，10 秒内再次展开可复用窗口。保持收起时，应用会释放看板窗口和页面内存。下次打开会恢复本次运行中选择的账号和页面，项目和模型沿用保存的选择。临时弹窗、搜索文本和滚动位置可能重置。
 
-后台继续监测官方额度、用量、重置消息和更新。每次本地扫描在独立的短时进程内执行，完成后退出。扫描、解压历史归档和安装更新时内存会短暂升高。Windows 使用软件渲染降低显存和图形缓存开销。首次展开和释放后的重开需要重新创建界面。
+后台继续监测官方额度、用量、重置消息和更新。每次本地扫描在独立的短时进程内执行，完成后退出。扫描、解压历史归档和安装更新时内存会短暂升高。Windows 后台无需常驻 WebView2 页面。首次展开和释放后的重开需要重新创建界面。
 
 ## 项目用量
 
@@ -114,7 +120,7 @@ A Windows and macOS desktop widget and local dashboard for Codex usage. Compare 
 ## 开发与构建
 
 - 运行网页版需要 Node.js 24，执行 `node server.cjs` 后访问 `http://127.0.0.1:47821/`。运行 `node --test dashboard.test.cjs` 执行合成数据测试。请勿提交本地快照、会话或私钥。
-- Windows 打包使用 PowerShell 7、7-Zip、Node.js 24、Electron 43.4.1 x64、electron-builder 的 winCodeSign 2.6.0 和 NSIS 3.0.4.1。先运行 `pwsh -File prepare-build.ps1` 从上游下载并校验构建工具。已有对应 electron-builder 缓存时可直接构建。
+- Windows 打包使用 Rust stable、MSVC C++ 生成工具、Windows SDK、WebView2、PowerShell 7、7-Zip、Node.js 24、winCodeSign 2.6.0 和 NSIS 3.0.4.1。先运行 `pwsh -File prepare-build.ps1` 从上游下载并校验构建工具。已有对应 electron-builder 缓存时可直接构建。
 - 在空白构建目录运行以下命令。生成物仅含应用文件和运行环境。
 
 ```powershell
@@ -122,16 +128,16 @@ $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
 ./build-desktop.ps1 -Stage "$PWD/dist/runtime" -Output "$PWD/dist/CodexQuota-$v-win-x64.exe"
 ```
 
-- 在 Apple 芯片或 Intel 的 macOS 主机上安装 Node.js 24 及 Xcode Command Line Tools，运行 `bash build-mac.sh`，脚本按本机架构构建并验证 DMG。
+- 在 Apple 芯片或 Intel 的 macOS 主机上安装 Rust stable、Node.js 24 及 Xcode Command Line Tools，运行 `bash build-mac.sh`，脚本按本机架构构建并验证 DMG。
 
 ## 自动发布
 
-将 package.json 中的稳定版号提高并推送到 main。工作流同时支持推送对应的 vX.Y.Z 标签或在 Actions 中手动运行。使用同一份源码在 Windows、Apple 芯片 Mac、Intel Mac 上分别构建。三个任务通过后再签署清单并上传同一份草稿，校验 GitHub 返回的附件摘要后转为正式版。已发布的版本不会被覆盖。只有发布任务有写权限和签名密钥。
+同步提高 package.json、src-tauri/Cargo.toml 和 src-tauri/tauri.conf.json 的版本号，刷新 Cargo.lock并推送到 main。工作流同时支持推送对应的 vX.Y.Z 标签或在 Actions 中手动运行。使用同一份源码在 Windows、Apple 芯片 Mac、Intel Mac 上分别构建。三个任务通过后再签署清单并上传同一份草稿，校验 GitHub 返回的附件摘要后转为正式版。已发布的版本不会被覆盖。只有发布任务有写权限和签名密钥。
 
 1.4.0 是一次性迁移版本。它的 update.json 由原 Windows 发布者在本地签署，供 1.3.x 客户端升级。之后的版本自动沿用该兼容入口。1.4.0 及更新的客户端使用独立的 update-win-x64.json、update-mac-arm64.json、update-mac-x64.json，公钥在 ci-public.pem。请保留 1.4.0 的附件。
 
 分叉项目应更换仓库地址、标识、安装目录和公钥，创建自己的仓库签名密钥 CODEX_QUOTA_RELEASE_KEY（Ed25519 PKCS#8 DER 的 Base64），并移除原项目专用的 1.3.x 迁移步骤。不要提交私钥。release-key.ps1 与 sign-release.cjs 仅用于旧版兼容。
 
-源码采用 MIT 许可证。安装包保留 Electron 和 Chromium 组件的许可证。
+源码采用 MIT 许可证。安装包保留 Node.js 运行时许可证，Rust 依赖版本记录在 src-tauri/Cargo.lock。
 
-若 GitHub 的 Apple 芯片运行器持续缺货，可在 Actions 手动运行时选择 cross_arm，或将仓库变量 QUOTA_CROSS_ARM_VERSION 设为目标版本号（例如 1.5.0）。仅在明确启用时使用 Intel Mac 交叉构建 ARM64 包，保留原架构 Electron、架构验证、签名、挂载和资源核对。界面测试在 Intel 运行，不能替代最终 ARM64 包在真机上的启动验证。其他版本默认仍使用原生运行器。
+若 GitHub 的 Apple 芯片运行器持续缺货，可在 Actions 手动运行时选择 cross_arm，或将仓库变量 QUOTA_CROSS_ARM_VERSION 设为目标版本号（例如 1.5.0）。仅在明确启用时使用 Intel Mac 交叉构建 ARM64 包，校验 Tauri 主程序及计量服务的目标架构、签名、挂载和资源。原生界面测试在对应架构的运行器上执行，交叉构建不能替代 ARM64 真机启动验证。其他版本默认仍使用原生运行器。

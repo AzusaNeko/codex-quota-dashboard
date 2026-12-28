@@ -135,13 +135,7 @@ function runScan(input,port){
   port.postMessage({data:summarize(result)});
 }
 if(!isMainThread&&workerData?.quota)runScan(workerData,parentPort);
-else if(process.parentPort&&isMainThread){
-  process.parentPort.once('message',({data})=>{
-    process.parentPort.once('message',()=>process.exit(0));
-    runScan(data,process.parentPort);
-    setTimeout(()=>process.exit(0),5000).unref();
-  });
-}else if(require.main===module&&isMainThread){
+else if(require.main===module&&isMainThread){
   const result=scan(process.env.CODEX_HOME||path.join(os.homedir(),'.codex'),cacheDir());
   const grouped=Object.groupBy(result.rows.filter(e=>e[4]),e=>[e[3],e[2],Math.round(e[4]/300)].join(' '));
   console.log(result.meta,result.rows.length);

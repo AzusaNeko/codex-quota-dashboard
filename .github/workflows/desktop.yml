@@ -56,7 +56,7 @@ jobs:
     if: needs.version.outputs.build == 'true'
     name: Build ${{ matrix.target }}
     runs-on: ${{ (matrix.target == 'mac-arm64' && (inputs.cross_arm || vars.QUOTA_CROSS_ARM_VERSION == needs.version.outputs.version)) && 'macos-26-intel' || matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -72,8 +72,14 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
-          node-version: 24
+          node-version: '24.20.0'
           package-manager-cache: false
+      - name: Stable Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          cargo --version
       - name: Check common logic and updater
         run: node --test dashboard.test.cjs
       - name: Windows installer and installed file checks
@@ -87,7 +93,9 @@ jobs:
           if ($test.ExitCode) {throw 'Installer smoke test failed'}
           $ui = "$env:LOCALAPPDATA/Programs/CodexQuota/resources/app"
           if ((Get-Content "$ui/package.json" -Raw | ConvertFrom-Json).version -ne $env:VERSION) {throw 'Wrong installed version'}
-          node --check "$ui/renderer.js"
+          node --check "$ui/service.cjs"
+          node smoke-desktop.cjs "$env:LOCALAPPDATA/Programs/CodexQuota/CodexQuota.exe"
+          if ($LASTEXITCODE) {throw 'Windows Tauri test failed'}
           node -e "require(process.argv[1])" "$ui/updates.cjs"
       - name: Mac build, window smoke test, signature and DMG checks
         if: runner.os == 'macOS'

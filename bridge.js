@@ -1,0 +1,57 @@
+'use strict';
+(()=>{
+ const invoke=(op,...args)=>window.__TAURI__.core.invoke('ui',{op,args});
+ const handlers=Object.create(null);
+ window.__quotaDispatch=({event,data})=>handlers[event]?.(data);
+ if(location.pathname.endsWith('/float.html')){
+   window.quotaFloat=Object.freeze({action:name=>invoke('bar',name),warning:h=>handlers.warning=h,update:h=>handlers.bar=h});
+   return;
+ }
+ for(const [name,v] of Object.entries(window.__quotaMigration||{})){
+   try{if(!localStorage.getItem(name))localStorage.setItem(name,v)}catch{}
+ }
+ delete window.__quotaMigration;
+ window.quotaDesktop=Object.freeze({
+   signals:(op,id)=>invoke('signals',op,id),onSignals:h=>handlers.signals=h,
+   options:(name,val)=>invoke('opts',name,val),changed:h=>handlers.info=h,
+   fold:()=>invoke('fold'),select:(...args)=>invoke('select',...args),
+   tab:show=>invoke('tab',show),command:h=>handlers.command=h,
+   read:(force,known)=>invoke('read',!!force,known),save:csv=>invoke('save',csv)
+ });
+ document.addEventListener('click',e=>{
+   const a=e.target.closest('a[href]');
+   if(a){e.preventDefault();invoke('site',a.href)}
+ });
+ window.addEventListener('DOMContentLoaded',()=>invoke('ready'),{once:true});
+})();
+
+if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
+ const log=s=>window.__TAURI__.core.invoke('ui',{op:'test',args:[s]});
+ const expect=(v,label)=>{if(!v)throw Error(label)};
+ const click=id=>document.getElementById(id).click();
+ const wait=async f=>{for(let i=0;i<150;i++){if(await f())return;await new Promise(r=>setTimeout(r,120))}throw Error('timeout '+String(f).slice(0,120))};
+ try{
+   await wait(()=>typeof data!=='undefined'&&data?.accounts?.length>0);
+   expect(data.projects?.attributed===1440,'fixture total');
+   expect(document.querySelector('.ringtext').textContent.includes('95%'),'weekly quota');
+   if(localStorage.getItem('smoke-reopen')){
+     await wait(()=>!document.getElementById('projectPane').hidden);
+     expect(document.getElementById('pSelect').selectedOptions[0].textContent==='Demo','restored project');
+     await log('PASS');return;
+   }
+   await log('overview ready');
+   click('compareModel');expect(document.getElementById('modelCompare').open,'compare');click('cmpClose');
+   click('calendar');expect(document.querySelector('.calday'),'calendar');click('close');openCalendar(true);expect(document.querySelector('.nextreset'),'forecast');click('close');await log('calendar and comparison');
+   click('options');await wait(()=>document.getElementById('compactOption'));
+   click('compactOption');await wait(()=>optionsState?.compact);click('compactOption');await wait(()=>!optionsState.compact);click('close');
+   await log('compact mode');click('projectTab');document.querySelector('.pName').click();document.querySelector('.pRank').click();
+   expect(document.querySelectorAll('.pDay').length===182,'heatmap');
+   expect(document.querySelector('.pWeekShare').textContent.includes('今日占周额度'),'weekly share');
+   click('pCostToggle');expect(document.querySelectorAll('.pCard .pCost')[2].textContent==='¥0.10','price');click('pCostToggle');
+   document.querySelector('.pDrill').click();expect(document.querySelector('.pDistribution .pShare').textContent==='100.0%','shares');
+   document.querySelector('.pDistribution .pDrill').click();
+   await document.getElementById('pCSV').onclick();
+   await log('project export');const time=data.meta.updated;click('pRefresh');await wait(()=>data.meta.updated>time);
+   localStorage.setItem('smoke-reopen','1');await log('REOPEN');
+ }catch(e){await log('FAIL '+String(e).slice(0,140))}
+});

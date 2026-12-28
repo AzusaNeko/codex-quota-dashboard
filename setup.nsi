@@ -34,6 +34,11 @@ Section
     FileOpen $1 "$INSTDIR\CodexQuota.exe" a
     IfErrors busy
     FileClose $1
+    IfFileExists "$INSTDIR\resources\app\node.exe" 0 unlocked
+    ClearErrors
+    FileOpen $1 "$INSTDIR\resources\app\node.exe" a
+    IfErrors busy
+    FileClose $1
     Goto unlocked
   busy:
     IntOp $2 $2 + 1
@@ -47,6 +52,46 @@ Section
   SetOutPath "$INSTDIR"
   !include "${INCLUDE_DIR}\install-files.nsh"
   SetOutPath "$INSTDIR"
+  WriteRegStr HKCU "Software\Classes\AppUserModelId\Local.CodexQuota.Desktop" "DisplayName" "${NAME}"
+  WriteRegStr HKCU "Software\Classes\AppUserModelId\Local.CodexQuota.Desktop" "IconUri" "$INSTDIR\resources\app\app.ico"
+  ; Retire only known 1.x runtime files after extracting the new package.
+  IfFileExists "$INSTDIR\resources\app\main.cjs" 0 keepLegacy
+  IfFileExists "$INSTDIR\chrome_100_percent.pak" 0 keepLegacy
+  IfFileExists "$INSTDIR\version" 0 keepLegacy
+  FileOpen $1 "$INSTDIR\version" r
+  FileRead $1 $2
+  FileClose $1
+  StrCpy $2 $2 6
+  StrCmp $2 "43.4.1" 0 keepLegacy
+  Delete "$INSTDIR\chrome_100_percent.pak"
+  Delete "$INSTDIR\chrome_200_percent.pak"
+  Delete "$INSTDIR\d3dcompiler_47.dll"
+  Delete "$INSTDIR\dxcompiler.dll"
+  Delete "$INSTDIR\dxil.dll"
+  Delete "$INSTDIR\ffmpeg.dll"
+  Delete "$INSTDIR\icudtl.dat"
+  Delete "$INSTDIR\libEGL.dll"
+  Delete "$INSTDIR\libGLESv2.dll"
+  Delete "$INSTDIR\LICENSES.chromium.html"
+  Delete "$INSTDIR\resources.pak"
+  Delete "$INSTDIR\snapshot_blob.bin"
+  Delete "$INSTDIR\v8_context_snapshot.bin"
+  Delete "$INSTDIR\version"
+  Delete "$INSTDIR\vk_swiftshader_icd.json"
+  Delete "$INSTDIR\vk_swiftshader.dll"
+  Delete "$INSTDIR\vulkan-1.dll"
+  Delete "$INSTDIR\locales\en-US.pak"
+  Delete "$INSTDIR\locales\zh-TW.pak"
+  Delete "$INSTDIR\locales\zh-CN.pak"
+  Delete "$INSTDIR\resources\app\main.cjs"
+  Delete "$INSTDIR\resources\app\preload.cjs"
+  Delete "$INSTDIR\resources\app\renderer.js"
+  Delete "$INSTDIR\resources\app\index.html"
+  Delete "$INSTDIR\resources\app\float.html"
+  Delete "$INSTDIR\resources\app\float.js"
+  Delete "$INSTDIR\resources\app\float-preload.cjs"
+  RMDir "$INSTDIR\locales"
+  keepLegacy:
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortCut "$DESKTOP\${NAME}.lnk" "$INSTDIR\CodexQuota.exe" "" "$INSTDIR\CodexQuota.exe" 0 SW_SHOWNORMAL "" "查看 Codex 额度和重置历史"
   WriteRegStr HKCU "${ENTRY}" "DisplayName" "${NAME}"
@@ -78,5 +123,6 @@ Section "Uninstall"
   RMDir "$INSTDIR\locales"
   RMDir "$INSTDIR"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "CodexQuotaDesktop"
+  DeleteRegKey HKCU "Software\Classes\AppUserModelId\Local.CodexQuota.Desktop"
   DeleteRegKey HKCU "${ENTRY}"
 SectionEnd
