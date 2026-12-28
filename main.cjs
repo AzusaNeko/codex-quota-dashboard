@@ -73,7 +73,11 @@ const version=require('./package.json').version;
 const login={name:'CodexQuotaDesktop',path:process.execPath,args:['--autostart']};
 let updates;
 function autoStart(){
- return app.getLoginItemSettings(login).openAtLogin;
+ // Chromium may classify --autostart as a switch and omit it from args.
+ const info=app.getLoginItemSettings(login);
+ const item=info.launchItems?.find(v=>v.name===login.name&&v.scope==='user'&&
+   path.resolve(v.path).toLowerCase()===path.resolve(login.path).toLowerCase());
+ return item?item.enabled:info.openAtLogin;
 }
 function appInfo(){
  return {...updates.status(),auto:prefs.auto!==false,startup:autoStart()};
@@ -98,7 +102,7 @@ function setupUpdates(){
    verify(e);
    if(name==='check')updates.check();
    if(name==='startup'&&typeof enabled==='boolean'){
-     app.setLoginItemSettings({...login,openAtLogin:enabled});
+     app.setLoginItemSettings({...login,openAtLogin:enabled,enabled});
    }
    if(name==='auto'&&typeof enabled==='boolean'){
      prefs.auto=enabled;persist();
