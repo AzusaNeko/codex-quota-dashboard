@@ -26,14 +26,31 @@ const projectMath=(()=>{
      add(row,part);add(total,part);
      for(const key of ['i','c','o','requests'])row[key]+=part[key]||0;
    }
-   const rows=[...groups.values()].sort((a,b)=>(byCost?b.usd-a.usd:0)||b.n-a.n||a.model.localeCompare(b.model));
+   return ranked([...groups.values()],total,byCost);
+ }
+ function ranked(rows,total,byCost){
+   rows.sort((a,b)=>(byCost?b.usd-a.usd:0)||b.n-a.n||(a.name??a.model).localeCompare(b.name??b.model,'zh-CN'));
    for(const row of rows){
      row.share=total.n?row.n/total.n:0;
      row.costShare=total.usd&&row.n>row.unknown?row.usd/total.usd:null;
    }
    return {rows,total};
  }
- function build(catalog,today,include=true){
+ // The supplied view is filtered by model before any date or share calculations.
+ function compareProjects(view,start,stop,byCost=false){
+   const rows=[],total=empty();
+   for(const project of view.list){
+     const row={key:project.key,name:project.name,model:view.model,...empty(),i:0,c:0,o:0,requests:0};
+     for(const part of project.price.parts){
+       if(part.day<start||part.day>stop)continue;
+       add(row,part);
+       for(const key of ['i','c','o','requests'])row[key]+=part[key]||0;
+     }
+     if(row.n){rows.push(row);add(total,row)}
+   }
+   return ranked(rows,total,byCost);
+ }
+ function build(catalog,today,include=true,model=''){
    const combinedCosts=costs();
    function row(p,days,price){
      const keys=Object.keys(days).filter(d=>days[d]>0&&d<=today).sort();
@@ -45,27 +62,32 @@ const projectMath=(()=>{
    const combined={};
    let guesses=0;
    const list=catalog.items.map(p=>{
-     const days={},price=costs();
-     for(const part of p.pricing||[]){
-       if(part.day>today||(!include&&part.inferred))continue;
+     const days={},price=costs(),known={};
+     let guessed=0;
+     function count(part){
+       const {day,n}=part;
+       if(day>today||(model&&part.model!==model))return;
+       if(part.inferred){guessed+=n;if(!include)return}
        record(price,part,today);record(combinedCosts,part,today);
+       days[day]=(days[day]||0)+n;combined[day]=(combined[day]||0)+n;
      }
+     for(const part of p.pricing||[]){
+       known[part.day]=(known[part.day]||0)+part.n;
+       count(part);
+     }
+     // Old snapshots without a model breakdown remain unpriced and unattributed to any known model.
      for(const [day,v] of Object.entries(p.days)){
-       if(day>today)continue;
-       const n=v-(include?0:p.guessDays[day]||0);
-       if(n<=0)continue;
-       // Older offline snapshots only stored counts. Never imply they cost zero.
-       const missing=n-(price.days[day]?.n||0);
-       if(missing>0){
-         const part={day,model:'unknown',n:missing,unknown:missing,usd:0};
-         record(price,part,today);record(combinedCosts,part,today);
+       const missing=v-(known[day]||0);
+       if(missing<=0)continue;
+       const inferred=Math.min(missing,p.guessDays?.[day]||0);
+       for(const [guess,n] of [[true,inferred],[false,missing-inferred]]){
+         if(n)count({day,model:'unknown',n,unknown:n,usd:0,inferred:guess});
        }
-       days[day]=n;combined[day]=(combined[day]||0)+n;
      }
-     guesses+=p.inferred;
-     return row(p,days,price);
+     guesses+=guessed;
+     return row({...p,inferred:guessed},days,price);
    });
-   return {list,all:row({key:'all',name:'全部项目',inferred:guesses},combined,combinedCosts)};
+   return {model,list,all:row({key:'all',name:model||'全部项目',inferred:guesses},combined,combinedCosts)};
  }
  function calendar(days,today,range){
    const annual=/^\d{4}$/.test(range);
@@ -85,6 +107,6 @@ const projectMath=(()=>{
    });
    return {keys,cells,start,stop,n,cuts,level,total:keys.reduce((s,d)=>s+days[d],0)};
  }
- return {build,calendar,shift,compareModels};
+ return {build,calendar,shift,compareModels,compareProjects};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=projectMath;

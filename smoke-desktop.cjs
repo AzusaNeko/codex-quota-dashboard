@@ -44,6 +44,11 @@ app.whenReady().then(async()=>{
  assert(await dash("document.querySelector('.pModels').textContent.includes('gpt-6.3-astra') && document.querySelectorAll('.pCard .pCost')[2].textContent==='¥0.10' && document.querySelectorAll('#pRows .pCost').length===4"));
  await dash("document.getElementById('pCostToggle').click()");
  assert(await dash("!document.querySelector('.pCost') && document.querySelector('.pDay[aria-pressed=true]')!==null"));
+ await dash("document.querySelector('.pDrill').click()");
+ assert(await dash("document.getElementById('pSelect').value==='gpt-6.3-astra' && document.querySelector('.pDistribution .pDrill').textContent==='Demo' && document.querySelector('.pDistribution .pShare').textContent==='100.0%'"));
+ await dash("document.querySelector('.pDistribution .pDrill').click()");
+ assert(await dash("document.getElementById('pSelect').selectedOptions[0].textContent==='Demo'"));
+ console.log('PASS: model to project distribution and back');
  console.log('PASS: optional CNY estimates and per-model breakdown');
  await dash("document.getElementById('overviewTab').click()");
  console.log('PASS: project totals, daily heatmap and peak day selection');

@@ -381,11 +381,12 @@ async function start(){
    verify(e);
    if(typeof csv!=='string'||csv.length>8000000)return false;
    const comparison=csv.startsWith('\ufeff"对比组别"');
+   const distribution=csv.startsWith('\ufeff"项目名称","所选模型"');
    const modelExport=csv.startsWith('\ufeff"项目名称","模型"');
    const projectExport=csv.startsWith('\ufeff"项目名称"');
    if(!comparison&&!projectExport&&!csv.startsWith('\ufeff"推算重置时间"'))return false;
    const date=new Date(Date.now()+28800000).toISOString().slice(0,10);
-   const result=await dialog.showSaveDialog(main,{title:modelExport?'导出模型对比':projectExport?'导出项目用量':comparison?'导出同模型对比':'导出额度记录',defaultPath:path.join(app.getPath('downloads'),(modelExport?'Codex-模型对比-':projectExport?'Codex-项目用量-':comparison?'Codex-同模型对比-':'Codex-额度记录-')+date+'.csv'),filters:[{name:'CSV 表格',extensions:['csv']}]});
+   const result=await dialog.showSaveDialog(main,{title:distribution?'导出项目分布':modelExport?'导出模型对比':projectExport?'导出项目用量':comparison?'导出同模型对比':'导出额度记录',defaultPath:path.join(app.getPath('downloads'),(distribution?'Codex-项目分布-':modelExport?'Codex-模型对比-':projectExport?'Codex-项目用量-':comparison?'Codex-同模型对比-':'Codex-额度记录-')+date+'.csv'),filters:[{name:'CSV 表格',extensions:['csv']}]});
    if(result.canceled||!result.filePath)return false;
    try{
      if(path.extname(result.filePath).toLowerCase()!=='.csv')throw Error();

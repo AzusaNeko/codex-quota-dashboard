@@ -398,3 +398,38 @@ test('Project API estimates price every request before grouping days and models'
  const old=projectMath.build({items:[{days:{[today]:100},guessDays:{},inferred:0}]},today);
  assert.equal(old.all.price.total.unknown,100);
 });
+test('Reverse view counts one model per project, with scope-sensitive totals and shares',()=>{
+ const today='2026-12-28',yesterday='2026-12-27';
+ const entry=(model,day,n,usd,inferred=false)=>({model,day,n,i:n-1,c:0,o:1,usd,unknown:0,inferred,requests:1});
+ const cat={items:[
+  {key:'red',name:'Shared',days:{[today]:990,[yesterday]:10},pricing:[entry('m',today,90,.1),entry('other',today,900,55),entry('m',yesterday,10,.1)]},
+  {key:'blue',name:'Shared',days:{[today]:10,[yesterday]:90},pricing:[entry('m',today,10,.8,true),entry('m',yesterday,90,.2)]},
+  {key:'blank',name:'Empty',days:{[today]:77},pricing:[entry('other',today,77,15)]}
+ ]};
+ const view=projectMath.build(cat,today,true,'m');
+ assert.deepEqual([view.all.total,view.all.past,view.all.today,view.all.guessed],[200,100,100,10]);
+ assert.equal(view.list[2].total,0);
+ const cumulative=projectMath.compareProjects(view,'',today);
+ assert.equal(cumulative.rows.length,2);
+ assert.deepEqual(cumulative.rows.map(r=>r.share),[.5,.5]);
+ const day=projectMath.compareProjects(view,today,today);
+ assert.deepEqual(day.rows.map(r=>[r.key,r.n,r.share]),[['red',90,.9],['blue',10,.1]]);
+ assert.equal(day.rows[0].requests,1);assert.equal(day.total.usd,.9);
+ assert.equal(projectMath.compareProjects(view,today,today,true).rows[0].key,'blue');
+ assert.equal(projectMath.compareProjects(view,'',yesterday).rows[0].share,.9);
+ assert.equal(projectMath.compareProjects(view,'2027-01-01','2027-01-02').rows.length,0);
+ const strict=projectMath.build(cat,today,false,'m');
+ assert.equal(strict.all.total,190);
+ assert.equal(projectMath.compareProjects(strict,today,today).rows[0].share,1);
+ assert.equal(projectMath.build(cat,today,true,'missing').all.total,0);
+ assert.equal(projectMath.build(cat,today,true,'unknown').all.total,0);
+ assert.equal(projectMath.build(cat,today).all.total,1177);
+});
+test('Legacy counts never leak into a selected model and remain unpriced',()=>{
+ const day='2026-12-28',cat={items:[{key:'a',name:'Legacy',days:{[day]:100},guessDays:{[day]:30}}]};
+ assert.equal(projectMath.build(cat,day,true,'priced').all.total,0);
+ const legacy=projectMath.build(cat,day,false,'unknown');
+ const d=projectMath.compareProjects(legacy,'',day);
+ assert.equal(d.total.n,70);assert.equal(d.total.unknown,70);
+ assert.equal(d.rows[0].costShare,null);assert.equal(d.rows[0].share,1);
+});

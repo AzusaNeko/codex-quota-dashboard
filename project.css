@@ -17,3 +17,10 @@
 @media(max-width:1120px){.pModels th,.pModels td{padding-inline:7px}.pShare{min-width:95px}.pRankNo{width:16px}}
 @media(max-width:990px){.pCard .pCost{font-size:12px}.phead .toolbar{gap:8px}.pPriceSwitch{margin-right:0}}
 @media(max-width:760px){.pCard .pCost{font-size:11px}.pSummary:has(.pCost) .pCard{padding-block:0}#pBreakdown summary span{display:block;margin-left:0}#pBreakdown{padding:12px}}
+
+.pAxis{display:flex;width:fit-content;gap:1px;padding:2px;background:#0d308947;border-radius:7px}
+.pAxis button{color:#daebff;font-size:12px;padding:3px 13px;border-radius:5px;line-height:1.5}
+.pAxis button[aria-pressed=true]{color:#1b4bc7;background:#fff;font-weight:600}.pAxis button:focus-visible{outline:2px solid #fff}.pAxis button:disabled{cursor:default}
+.pDrill{display:inline-block;padding:0;text-align:left;font-weight:550;color:#2151b8;max-width:215px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}.pDrill:hover{text-decoration:underline}
+.pDistribution{max-height:405px;overflow:auto}.pDistribution thead{position:sticky;top:0;z-index:1}.pDistribution th:first-child{width:22%}.pDistribution .pShare{min-width:128px}
+@media(max-width:1120px){.pDrill{max-width:152px}.pDistribution .pShare{min-width:102px}}
