@@ -83,6 +83,10 @@ optsButton.onclick=()=>openUpdates();
 let optionsState;
 function setOptions(info){
  optionsState=info;
+ const restore=info.pinned===false;
+ $('foldLabel').textContent=restore?'恢复置顶':'悬浮条';
+ $('fold').title=restore?'恢复悬浮条置顶并收起看板':'收起为桌面悬浮条';
+ $('fold').classList.toggle('restorePin',restore);
  optsButton.textContent=info.stage==='ready'?'新版 '+info.next+' 可用':'启动与更新';
  if(!$('updateState'))return;
  $('startup').checked=info.startup;

@@ -135,6 +135,15 @@ function barData(){
  bar.webContents.send('bar:data',{plan,fx,signal,r:r?{pc:r.pc,tally:r.tally,est:r.est,span:r.span,missed:r.missed,source:r.source,pace:r.pace,last:r.last,end:r.end}:null,error:!!state.error});
  if(tray&&!tray.isDestroyed())tray.setToolTip(title+(r?' · '+plan+' 剩余 '+(100-r.pc)+'%':''));
 }
+// A manual unpin is temporary. Passive hide/minimize must never undo it.
+function pinned(){
+ return !bar||bar.isDestroyed()||bar.isAlwaysOnTop();
+}
+function setPinned(enabled){
+ if(!bar||bar.isDestroyed())return;
+ if(pinned()!==enabled)bar.setAlwaysOnTop(enabled);
+ announce();
+}
 function fold(){
  if(leaving||!bar||bar.isDestroyed())return;
  if(main&&!main.isDestroyed())main.hide();
@@ -162,7 +171,7 @@ function autoStart(){
  return item?item.enabled:info.openAtLogin;
 }
 function appInfo(){
- return {mac,tibo:prefs.tibo===true,tiboAlerts:prefs.tiboAlerts!==false,live:prefs.live!==false,alerts:prefs.alerts!==false,...updates.status(),auto:prefs.auto!==false,startup:autoStart()};
+ return {mac,pinned:pinned(),tibo:prefs.tibo===true,tiboAlerts:prefs.tiboAlerts!==false,live:prefs.live!==false,alerts:prefs.alerts!==false,...updates.status(),auto:prefs.auto!==false,startup:autoStart()};
 }
 function announce(){
  if(main&&!main.isDestroyed()&&!main.webContents.isLoadingMainFrame()){
@@ -225,7 +234,7 @@ function menu(){
  {label:'Tibo 重置消息',click:()=>expand('signals')},
  {label:'收起到悬浮条',click:fold},
  {type:'separator'},
- {label:'悬浮条置顶',type:'checkbox',checked:prefs.pin!==false,click:item=>{prefs.pin=item.checked;bar.setAlwaysOnTop(prefs.pin);persist()}},
+ {label:'悬浮条置顶',type:'checkbox',checked:pinned(),click:item=>setPinned(item.checked)},
  {label:'紧凑模式',type:'checkbox',checked:!!prefs.compact,click:item=>{prefs.compact=item.checked;bar.setBounds(position());persist()}},
  {label:'恢复默认位置',click:()=>{const b=position(true);prefs.x=b.x;prefs.y=b.y;bar.setBounds(b);persist();fold()}},
  {label:'立即刷新',click:refresh},
@@ -237,7 +246,7 @@ function menu(){
 function makeBar(){
  bar=new BrowserWindow({...position(),title:'Codex 额度悬浮条',icon:smallIcon,show:false,frame:false,transparent:true,
    resizable:false,maximizable:false,minimizable:false,fullscreenable:false,hasShadow:false,skipTaskbar:true,
-   alwaysOnTop:prefs.pin!==false,backgroundColor:'#00000000',
+   alwaysOnTop:true,backgroundColor:'#00000000',
    webPreferences:{preload:path.join(__dirname,'float-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,devTools:false}});
  bar.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  bar.webContents.on('will-navigate',e=>e.preventDefault());
@@ -266,7 +275,7 @@ function makeBar(){
    if(Number.isFinite(rate)&&rate>=.01&&rate<=1000)fx=rate;
    barData();
  });
- ipcMain.on('dashboard:fold',e=>{verify(e);fold()});
+ ipcMain.on('dashboard:fold',e=>{verify(e);setPinned(true);fold()});
  tray=new Tray(smallIcon);
  if(mac)bar.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:false});
  tray.setToolTip(title);
@@ -305,6 +314,7 @@ async function start(){
  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_e,cb)=>cb({cancel:true}));
  const {width,height}=screen.getPrimaryDisplay().workAreaSize;
  try{prefs=JSON.parse(fs.readFileSync(settings,'utf8'))||{}}catch{}
+ delete prefs.pin; // Ignore pre-1.7.1 saved unpin without changing any other settings.
  const last=prefs;
  const size=(n,fallback,max)=>Math.min(Number.isInteger(n)&&n>0?n:fallback,max);
  main=new BrowserWindow({title,icon:smallIcon,show:false,backgroundColor:'#f4f6fa',

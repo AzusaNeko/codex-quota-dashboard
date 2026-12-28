@@ -29,6 +29,16 @@ app.whenReady().then(async()=>{
  const read=(w,code)=>find(w).webContents.executeJavaScript(code);
  const dash=code=>read('index.html',code),bar=code=>read('float.html',code);
  while(!await dash("document.querySelector('tbody tr')!==null"))await pause(200);
+ const widget=find('float.html');
+ assert(widget.isAlwaysOnTop());
+ widget.setAlwaysOnTop(false);
+ await dash("changeOption('read')");
+ assert(await dash("document.getElementById('foldLabel').textContent==='恢复置顶'"));
+ await dash("document.getElementById('fold').click()");
+ while(!widget.isAlwaysOnTop())await pause(100);
+ await bar("document.getElementById('open').click()");
+ while(!await dash("document.getElementById('foldLabel').textContent==='悬浮条'"))await pause(100);
+ console.log('PASS: dashboard button restores native topmost state');
  assert(await dash("document.querySelector('.ringtext').innerText.includes('95%')"));
  assert(await bar("document.body.innerText.includes('95%')"));
  assert(await dash("document.querySelector('.livepanel').innerText.includes('消耗速度')"));
