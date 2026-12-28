@@ -135,6 +135,7 @@ function groupRows(rows,meta,mapping,projectUsage){
      const k=ac+'|'+u.join('|');
      if(seen.has(k)){e[6]=null;duplicates++}else seen.add(k);
    }
+   if(event[8]&&e[6])e[8]=event[8];
    if(projectUsage&&e[6]&&e[2]!=='codex-auto-review'){
      const [key,inferred]=event[8]||[];
      // Long-context rates apply to the individual request, never the day's sum.
@@ -158,6 +159,19 @@ function groupRows(rows,meta,mapping,projectUsage){
        const r=period(b.rows,meta.updated||Date.now());
        r.owner=ownerOf(key,kind);
        r.category=kind;
+       if(r.end>(meta.updated||Date.now())){
+         // Keep only today's aggregated usage linked to this exact account and reset bucket.
+         const today=Math.floor(((meta.updated||Date.now())+28800000)/86400000);
+         const groups=new Map();
+         for(const [t,,model,,,,u,,link] of b.rows){
+           if(!link||!u||model==='codex-auto-review'||t<r.start||t>=r.end||
+              Math.floor((t+28800000)/86400000)!==today)continue;
+           const [key,inferred]=link,id=key+'|'+model+'|'+Number(!!inferred);
+           if(!groups.has(id))groups.set(id,{key,model,inferred:!!inferred,n:0});
+           groups.get(id).n+=u[1]+u[3];
+         }
+         r.projectToday={today,parts:[...groups.values()]};
+       }
        r.inferred=b.rows.some(e=>e[7]===true);
        return r;
      });

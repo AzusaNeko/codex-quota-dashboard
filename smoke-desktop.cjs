@@ -39,6 +39,8 @@ app.whenReady().then(async()=>{
  while(!await dash("document.querySelector('tbody tr')!==null"))await pause(200);
  await dash("document.getElementById('projectTab').click()");
  assert(await dash("data.projects.attributed===1440 && document.querySelectorAll('#pRows tr').length===1 && document.querySelector('.pName').textContent==='Demo'"));
+ assert(await dash("document.querySelector('.pWeekShare').textContent.includes('今日占周额度') && document.querySelectorAll('#pRows .pWeekShare').length===1 && !!document.querySelector('.pWeekNote')"));
+ console.log('PASS: weekly project share shown on project page');
  await dash("document.querySelector('.pName').click();document.querySelector('.pRank').click()");
  assert(await dash("document.querySelectorAll('.pDay').length===182 && document.querySelector('#pSort').value==='picked'"));
  assert(await dash("!document.getElementById('pCostToggle').checked && !document.querySelector('.pCost')"));

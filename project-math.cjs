@@ -89,6 +89,26 @@ const projectMath=(()=>{
    });
    return {model,list,all:row({key:'all',name:model||'全部项目',inferred:guesses},combined,combinedCosts)};
  }
+ function weekUsage(period,now,include=true,model=''){
+   const today=Math.floor((now+28800000)/step);
+   const current=period&&!period.closed&&period.start<=now&&period.end>now;
+   const samples=current&&period.projectToday?.today===today?period.projectToday.parts:null;
+   const full=current&&period.est?.n>0&&Number.isFinite(period.est.n)?period.est.n:null;
+   const byProject=new Map(),byModel=new Map();
+   for(const part of samples||[]){
+     if((!include&&part.inferred)||(model&&part.model!==model))continue;
+     for(const key of [part.key,'all']){
+       byProject.set(key,(byProject.get(key)||0)+part.n);
+       const id=key+'|'+part.model;
+       byModel.set(id,(byModel.get(id)||0)+part.n);
+     }
+   }
+   function read(key,selectedModel=''){
+     const n=selectedModel?byModel.get(key+'|'+selectedModel):byProject.get(key);
+     return {n:samples?n||0:null,pc:!samples||!full?null:100*(n||0)/full};
+   }
+   return {full,read,available:!!samples,ready:!!samples&&!!full};
+ }
  function calendar(days,today,range){
    const annual=/^\d{4}$/.test(range);
    const start=annual?range+'-01-01':shift(today,range==='year'?-364:-181);
@@ -107,6 +127,6 @@ const projectMath=(()=>{
    });
    return {keys,cells,start,stop,n,cuts,level,total:keys.reduce((s,d)=>s+days[d],0)};
  }
- return {build,calendar,shift,compareModels,compareProjects};
+ return {build,calendar,shift,compareModels,compareProjects,weekUsage};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=projectMath;

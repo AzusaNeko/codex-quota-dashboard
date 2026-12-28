@@ -433,3 +433,33 @@ test('Legacy counts never leak into a selected model and remain unpriced',()=>{
  assert.equal(d.total.n,70);assert.equal(d.total.unknown,70);
  assert.equal(d.rows[0].costShare,null);assert.equal(d.rows[0].share,1);
 });
+test('Today’s weekly share isolates the selected account, reset bucket and Beijing date',()=>{
+ const midnight=Date.parse('2026-12-28T00:00:00+08:00'),now=midnight+4*3600000;
+ const end=midnight/1000+6*86400;
+ const live=events(6).map((e,i)=>{
+   e[0]=midnight+(i-1)*60000;e[4]=end;e[8]=[i===5?'b':'a',i===3];
+   if(i===2)e[2]='gpt-6.2-sol';
+   return e;
+ });
+ const other=events(3).map((e,i)=>{e[0]=midnight+i*60000;e[4]=end;e[1]='second';e[8]=['a',false];return e});
+ const old=[midnight,'test','gpt-6.3-astra','pro',end-86400,99,[12345,30,0,1],null,['a',false]];
+ const review=[now-5000,'test','codex-auto-review','pro',end,5,[12346,60,0,1],null,['a',false]];
+ const unlinked=[now-4000,'test','gpt-6.3-astra','pro',0,null,[12347,50,0,1],null,['a',false]];
+ const result=summarize({rows:[...live,...other,old,review,unlinked,[...live[3]]],meta:{updated:now},
+   projectIndex:{status:'ok',items:[{key:'a',name:'Sample'},{key:'b',name:'Second'}]}});
+ const current=result.accounts.find(a=>a.length===2)[0];
+ const all=projectMath.weekUsage(current,now);
+ assert.equal(current.est.n,12000);assert.equal(all.full,12000);
+ assert.deepEqual(all.read('a'),{n:480,pc:4});assert.equal(all.read('all').pc,5);
+ assert.equal(all.read('all','gpt-6.2-sol').pc,1);
+ assert.equal(projectMath.weekUsage(current,now,false).read('a').pc,3);
+ assert.equal(projectMath.weekUsage(current,now,true,'gpt-6.2-sol').read('a').pc,1);
+ assert.equal(all.read('other').pc,0);
+ assert.equal(projectMath.weekUsage(current,now+86400000).read('a').pc,null);
+ assert.equal(projectMath.weekUsage({...current,closed:true},now).read('a').pc,null);
+ assert.equal(projectMath.weekUsage({...current,est:null},now).read('a').pc,null);
+ assert.equal(projectMath.weekUsage(undefined,now).read('a').pc,null);
+ assert.equal(projectMath.weekUsage({...current,projectToday:undefined},now).read('a').pc,null);
+ assert.equal(projectMath.weekUsage(current,current.end).read('all').pc,null);
+ assert.equal(result.projects.attributed,6*120+3*120+31+51);
+});
