@@ -48,3 +48,67 @@ test('Verify the signed manifest, stream, size and hash with synthetic data',asy
  const file=await download(async()=>new Response(data),tmp,m,()=>{},win);
  assert(verifyFile(file,m));fs.writeFileSync(file,Buffer.alloc(data.length));assert(!verifyFile(file,m));
 });
+const {parseLimits,history}=require('./official.cjs');
+const {pace,alertFor}=require('./analytics.cjs');
+const origin=1800000000000;
+const official=(at,pc,reset=origin/1000+604800)=>[origin+at*60000,'test','@official','pro',reset,pc,null];
+test('Official weekly window can be secondary; never leaks raw identity or mixes buckets',()=>{
+ const r={accountId:'example-account',rateLimitsByLimitId:{codex:{planType:'pro',primary:{windowDurationMins:300,usedPercent:60},secondary:{windowDurationMins:10080,usedPercent:4,resetsAt:origin/1000+600000}}}};
+ const got=parseLimits(r,origin);
+ assert.equal(got[5],4);assert.equal(got[1].length,20);assert(!JSON.stringify(got).includes(r.accountId));
+ assert.equal(parseLimits({...r,accountId:null},origin),null);
+ assert.equal(parseLimits(r,origin+604800000),null);
+ assert.equal(parseLimits({accountId:'x',rateLimits:{limitId:'other',...{primary:r.rateLimitsByLimitId.codex.secondary}}},origin),null);
+});
+test('Idle shared progress is excluded, including gaps with old partial usage',()=>{
+ const ev=[official(0,0),official(1,1),[origin+63000,'test','gpt-6.3-astra','pro',origin/1000+604800,1,[120,100,50,20,0]],
+  official(2,1),official(3,2),official(4,3)];
+ const r=period(ev,origin+240000);
+ assert.equal(r.pc,3);assert.equal(r.tally.n,120);assert.equal(r.span,0);assert.equal(r.isolated,3); // Includes 0→1 before the first local call; this leading segment is never estimated.
+ assert(r.source==='official');assert.equal(r.missed,2);
+});
+test('A reset can be recorded without a local chat. Previous residual has an observation time.',()=>{
+ const a=official(0,72);a[4]=origin/1000+7200;
+ const b=official(1,0,origin/1000+604860);
+ const mixed=summarize({rows:[a,b,[...b.slice(0,1),'other',...b.slice(2)]],meta:{updated:origin+62000}});
+ assert.equal(mixed.accounts.length,2);
+ const p=mixed.accounts.find(list=>list.length===2);
+ assert.equal(p[0].pc,0);assert.equal(p[0].tally.n,0);assert.equal(p[1].left,28);
+ assert.equal(p[1].nearEnd,true);assert.equal(p[0].left,null);
+});
+test('Pace and exhaustion need recent continuous observations; zero burn has no ETA',()=>{
+ const a=Array.from({length:7},(_,i)=>({t:origin+i*600000,pc:20+i}));
+ const end=a.at(-1).t;
+ assert.equal(pace(a,end).rate,6);
+ assert.equal(pace(a,end).eta,end+74*600000);
+ assert.equal(pace(a.slice(-1),end),null);
+ assert.equal(pace([a[0],a[6]],end),null);
+ assert.equal(pace(a,end+720000),null);
+ assert.equal(pace(a.map(x=>({...x,pc:7})),end).eta,null);
+});
+test('One notification per crossing, persisted deduplication, account isolation and rearming',()=>{
+ const history={},r={last:origin,end:origin+600000,owner:'A'};
+ const check=pc=>alertFor({...r,pc},history,origin)?.threshold;
+ assert.equal(check(79),undefined);assert.equal(check(80),20);assert.equal(check(82),undefined);
+ assert.equal(check(90),10);assert.equal(check(94),undefined);assert.equal(check(95),5);assert.equal(check(97),undefined);
+ assert.equal(alertFor({...r,pc:95},JSON.parse(JSON.stringify(history)),origin),null);
+ assert.equal(alertFor({...r,pc:95,owner:'B'},history,origin).threshold,5);
+ assert.equal(alertFor({...r,pc:80,end:r.end+604800000},history,origin).threshold,20);
+ assert.equal(alertFor({...r,pc:99},history,origin+300000),null);
+});
+test('Offline and official history persistence, repeated progress, restart and local fallback',t=>{
+ const tmp=fs.mkdtempSync(path.join(process.env.QUOTA_TEST_DIR||os.tmpdir(),'quota-history-'));
+ t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+ const file=path.join(tmp,'usage.jsonl');
+ const hist=history(file);
+ const e=official(0,4);e[1]='aa'.repeat(10);
+ for(let i=0;i<5;i++)hist.save([e[0]+i*60000,...e.slice(1)]);
+ fs.appendFileSync(file,'incomplete\n');
+ const loaded=history(file);
+ assert(loaded.rows.length<5);
+ const b=loaded.rows.at(-1);
+ assert.equal(b[0],origin+240000);
+ const newer=[origin+500000,e[1],'gpt-6.3-astra','pro',e[4],5,[120,100,50,20,0]];
+ const periodAfter=period([...loaded.rows,newer],origin+510000);
+ assert.equal(periodAfter.pc,5);assert.equal(periodAfter.source,'local');
+});

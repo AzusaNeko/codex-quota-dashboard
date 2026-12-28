@@ -69,6 +69,8 @@ Section "Uninstall"
   StrCmp $0 "$INSTDIR" +2 0
     Abort
   Delete "$DESKTOP\${NAME}.lnk"
+  Delete "$SMPROGRAMS\CodexQuota Dashboard\${NAME}.lnk"
+  RMDir "$SMPROGRAMS\CodexQuota Dashboard"
   !include "${INCLUDE_DIR}\remove-files.nsh"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR\resources\app"

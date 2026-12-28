@@ -5,7 +5,7 @@ button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}butt
 @media(max-width:1080px){.wrap{width:95%}.hero{padding:16px;gap:12px}.ring{width:103px}.hero h2{font-size:19px}.metric{padding:0 13px}.metric small{font-size:11px}.mid{grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr)}.chart,.mix{padding:17px}.chart h2{font-size:16px}.menu button{padding:5px 7px}}
 @media(max-width:870px){.summary,.mid{grid-template-columns:minmax(0,1fr)}.hero{justify-content:center;gap:32px}.metrics .metric{padding:0 16px}.heading{flex-wrap:wrap}.hint.hide,.hide{display:none}.chartbox{height:175px}.ring{width:112px}.chart .between{flex-wrap:wrap}.top{height:60px}.brand{font-size:17px}.wrap{width:93%}.top .toolbar{gap:5px}.tag{font-size:11px}.heading h1{font-size:22px}.chart,.mix{padding:16px}.rowhead{padding:16px}}
 @media(max-width:560px){.top .toolbar .muted{font-size:0;gap:0}.top .ico{width:20px;height:20px}.btn,select{font-size:12px;padding:7px 10px}.label{font-size:12px}.badgeicon{display:none}.metrics{grid-template-columns:1fr 1fr;padding:16px 0;gap:12px 0}.metric:nth-child(3){grid-column:1/3;border-left:none;border-top:1px solid var(--line);padding-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.metric:nth-child(3) .big{font-size:17px;margin:0}.metric:nth-child(3) small{margin-left:auto}.big{font-size:22px;margin:5px 0}.heading p{font-size:12px}.legend{gap:9px}.legend .hint{margin-left:0}.menu{width:100%}.menu button{flex:1}.summary,.mid{gap:12px}.mid{margin:12px 0}.context{max-width:145px}.heading{margin-bottom:13px}main{padding:17px 0}.mini{width:40px}.content{padding:16px}.content .line{flex-wrap:wrap}.brand{gap:7px}.brand svg{width:29px}.rowhead .toolbar{gap:5px}.hero time{font-size:14px}}
-.bar.uncertain .column{background:repeating-linear-gradient(130deg,#db9138 0 5px,#ffce94 5px 9px)}.chart>.between{flex-wrap:wrap} .menu{flex-wrap:wrap}.chart .menu button{padding:6px 8px} .menu button {min-width:fit-content} @media(max-width:560px){.chart .menu button{padding:5px 6px;font-size:11px}.chart .menu{gap:3px}.chart .menu button{flex:auto}.mix .review .line{font-size:12px}}@media(max-width:1250px){td,th{padding-inline:10px}}</style></head><body>
+.bar.uncertain .column{background:repeating-linear-gradient(130deg,#db9138 0 5px,#ffce94 5px 9px)}.chart>.between{flex-wrap:wrap} .menu{flex-wrap:wrap}.chart .menu button{padding:6px 8px} .menu button {min-width:fit-content} @media(max-width:560px){.chart .menu button{padding:5px 6px;font-size:11px}.chart .menu{gap:3px}.chart .menu button{flex:auto}.mix .review .line{font-size:12px}}@media(max-width:1250px){td,th{padding-inline:10px}}.livepanel{margin-top:16px;display:grid;grid-template-columns:1.2fr 1fr;padding:19px 24px;gap:28px}.graphmain{min-width:0}.liveplot{display:flex;gap:8px;margin:12px 0}.liveplot>div{display:flex;flex-direction:column;justify-content:space-between;padding-bottom:17px}.liveplot section{flex:1;min-width:0}.liveplot svg{width:100%;height:96px;display:block;overflow:visible}.plotwait{padding:46px 0;text-align:center;color:#76889d}.speedbox{display:grid;grid-template-columns:1fr 1fr;padding-left:26px;border-left:1px solid #e6ebf3;gap:18px 20px;align-items:center}.speedbox strong{display:block;font-size:21px;font-weight:650;margin:1px 0}.speedbox em{font-size:12px;font-style:normal;font-weight:500}.livepanel .between{flex-wrap:wrap}.history table td,.history table th{padding-inline:12px}.history table td:first-child,.history table th:first-child{padding-left:20px}.history table td:last-child{padding-right:20px}.livepanel .legend{font-size:11px}.livepanel .hint{font-size:11px}.legend .dot{width:7px;height:7px}.sourcegood{color:#068375}.sourcewarn{color:#a25b11}@media(max-width:1100px){.livepanel{grid-template-columns:minmax(0,1fr);gap:16px}.speedbox{border:0;border-top:1px solid #e6ebf3;padding:12px 0 0;grid-template-columns:repeat(4,1fr)}.speedbox strong{font-size:18px}}@media(max-width:800px){.speedbox{grid-template-columns:1fr 1fr}.livepanel{padding:14px}.livepanel .hint{font-size:10px}}</style></head><body>
 <header><div class="wrap between top"><div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#245ce5"/><g stroke="white" stroke-width="3.4" stroke-linecap="round" fill="none"><path d="M10 24v-6m8 6V11m8 13V15"/><path d="M9 12l4-3" opacity=".62"/></g></svg>Codex 额度看板</div><div class="toolbar"><span class="pill" id="status"></span><button class="muted" id="help" aria-label="统计口径与设置"></button></div></div></header>
 <main class="wrap"><div class="between heading"><div><h1>额度概览</h1><p id="asof">正在读取本机 Codex 记录…</p></div><div class="toolbar"><select id="account" aria-label="账号分组" class="context" hidden></select><button class="btn" id="reload"></button><button class="btn primary" id="export" disabled></button></div></div>
 <div id="error"></div><div id="body"><div class="empty panel" id="progress">首次读取包含压缩归档，请稍等…</div></div>
@@ -45,8 +45,71 @@ const pct=n=>neat(n*100)+'%';
 const num=n=>n.toLocaleString('zh-CN');
 const line=(k,v)=>`<div class="between line"><span class="muted">${k}</span><b>${v}</b></div>`;
 const metricBox=(key,label,value,note,empty=false)=>`<div class="metric"><div class="label"><span class="badgeicon">${icon(key)}</span>${label}</div><div class="big ${empty?'pending':''}">${value}</div><small class="${note.includes('可信度低')||note.includes('缺口较多')?'warn':''}">${note}</small></div>`;
+
+let zoom=0;
+const feedLabel={ok:'官方已连接',off:'官方同步已关闭',unavailable:'未获得官方周窗口，请检查 CLI 登录状态',offline:'官方暂时不可用，稍后自动重试',missing:'未找到 Codex CLI，当前使用本地记录',unsupported:'请升级 Codex CLI',storage:'官方记录无法保存',waiting:'正在连接官方额度'};
+function liveStatus(r){
+ const f=data.meta.feed;
+ if(!f)return '本地记录';
+ if(f.status==='ok'&&r.source==='official'&&r.lastOfficial===f.at)return '官方额度 · '+stamp(f.at).slice(11);
+ if(f.status==='ok')return '本机记录 · 当前分组暂无新官方读数';
+ return feedLabel[f.status]||'本机记录';
+}
+const deltaText=r=>r.comparison?(r.comparison.pct>0?'+':'')+neat(r.comparison.pct)+'%':'—';
+const residual=r=>r.left==null?'—':r.left+'%';
+function paceText(r){
+ if(!active(r))return '已结束';
+ if(r.pc>=100)return '已用完';
+ if(!r.pace)return '等待连续读数';
+ if(!r.pace.rate)return '近期无增长';
+ if(r.pace.eta>=r.end)return '重置前够用';
+ return dt(r.pace.eta);
+}
+function curveMarkup(r,hours=0){
+ const all=r.curve||r.timeline,last=r.last,start=Math.max(r.first,hours?last-hours*3600000:0);
+ const points=all.filter(p=>p.t>=start);
+ if(points.length<2||last<=start)return '<div class="plotwait">等待更多额度读数</div>';
+ const low=Math.max(0,Math.min(...points.map(p=>p.pc))-1);
+ const high=Math.min(100,Math.max(...points.map(p=>p.pc))+1);
+ const x=t=>Math.round(1000*(t-start)/(last-start)),y=pc=>Math.round(6+(high-pc)*104/Math.max(1,high-low));
+ let steps='',marks='';
+ for(let i=0;i<points.length;i++){
+   const b=points[i],a=points[i-1],color=b.live?'#099986':'#2e68df';
+   if(i){
+     const uncertain=b.pc-a.pc>1||b.t-a.t>900000||b.pc<a.pc;
+     steps+=`<path d="M${x(a.t)} ${y(a.pc)} H${x(b.t)} V${y(b.pc)}" fill="none" stroke="${uncertain?'#c58936':color}" stroke-width="2" vector-effect="non-scaling-stroke" ${uncertain?'stroke-dasharray="4 4"':''}/>`;
+   }
+   if(!a||a.pc!==b.pc||i===points.length-1||b.live&&points.length<110){
+     marks+=`<circle cx="${x(b.t)}" cy="${y(b.pc)}" r="4" fill="${color}"><title>${dt(b.t)} · ${b.pc}% · ${b.live?'官方':'本机'}</title></circle>`;
+   }
+ }
+ const label=t=>last-start>86400000?axisDate(t):stamp(t).slice(11,16);
+ return `<div class="liveplot"><div><small>${high}%</small><small>${low}%</small></div><section><svg viewBox="0 0 1000 116" preserveAspectRatio="none" aria-label="累计已用额度曲线"><path d="M0 6H1000M0 58H1000M0 110H1000" stroke="#dbe5f1" stroke-dasharray="6 5"/>${steps}${marks}</svg><div class="between hint">${[0,.25,.5,.75,1].map(n=>'<span>'+label(start+(last-start)*n)+'</span>').join('')}</div></section></div>`;
+}
+function livePanel(r){
+ const prev=list()[1],p=active(r)?r.pace:null;
+ const item=(title,val,note)=>`<div><small>${title}</small><strong>${val}</strong><small>${note}</small></div>`;
+ return `<section class="panel livepanel">
+ <div class="graphmain"><div class="between"><h2>额度消耗趋势</h2><div class="menu">${[[0,'本轮'],[24,'24 小时'],[1,'1 小时']].map(([h,s])=>'<button data-zoom="'+h+'" class="'+(h===zoom?'selected':'')+'">'+s+'</button>').join('')}</div></div>
+ ${curveMarkup(r,zoom)}<div class="legend"><span><i class="dot"></i>官方读数</span><span><i class="dot" style="background:#2e68df"></i>本机记录</span><span>虚线为读数间隔或跳变</span></div></div>
+ <div class="speedbox">
+ ${item('消耗速度',p?neat(p.rate)+' <em>点 / 小时</em>':'—',p?'近 '+p.minutes+' 分钟平均':'需连续观测 10 分钟')}
+ ${item('预计用完时间',paceText(r),'按近期速度推算')}
+ ${item('上轮末次剩余',prev?residual(prev):'—',prev?dt(prev.last)+' 记录':'暂无上轮记录')}
+ ${item('满周估算较上轮',deltaText(r),r.comparison?(!r.comparison.samePlan?'套餐已变化':r.comparison.weak?'样本少或有缺口':'按可用 Token 比较'):'两轮都需有效样本')}
+ </div></section>`;
+}
+function ledgerDetail(r){
+ const unused=r.est&&r.closed?line('末次未用量估算',tok(r.est.n*r.left/100)+' Token · '+money(r.est.usd==null?null:r.est.usd*r.left/100)):'';
+ return line('最近官方读数',r.lastOfficial?stamp(r.lastOfficial):'暂无')+
+ line('本机最近计量调用',r.lastLocal?stamp(r.lastLocal):'暂无')+
+ (r.closed?line('重置前末次记录剩余',residual(r)+(r.nearEnd?' · 接近重置时刻':' · 距重置有间隔'))+unused:'')+
+ line('满周 Token 较上轮',deltaText(r)+(r.comparison?.weak?' · 样本少或有缺口':''))+
+ (r.isolated?'<h3>无本机调用的额度变化</h3><p>'+r.idle.map(x=>dt(x.start)+' — '+dt(x.end)+'　增加 '+neat(x.delta)+' 点').join('<br>')+'<br>可能来自其他设备、ChatGPT 或延迟上报，无法确定具体来源。</p>':'');
+}
+
 function status(busy,err){
- $('status').innerHTML=embedded?'<span class="snapshot">离线快照</span>':`<i class="dot status ${err?'offline':''}"></i>${err?'连接中断':busy?'正在同步':'本地同步'}`;
+ $('status').innerHTML=embedded?'<span class="snapshot">离线快照</span>':`<i class="dot status ${err?'offline':''}"></i>${err?'连接中断':busy?'正在同步':data?.meta.feed?.status==='ok'&&list()[0]?.lastOfficial===data.meta.feed.at?'双源同步':'本机记录'}`;
  $('reload').disabled=busy;
 }
 function render(){
@@ -55,13 +118,13 @@ function render(){
  if(!list().length)idx=0;
  $('account').value=idx;$('account').hidden=data.accounts.length<2;
  $('export').disabled=!list().length;
- $('foot').innerHTML=`<span>${embedded?'离线数据 · 双击启动额度看板.cmd 查看更新':'只读本机记录 · 每分钟检查更新'}　·　扫描 ${num(M.files)} 个文件　·　北京时间</span><button class="link" id="audit">数据检查与统计口径 ${icon('arrow')}</button>`;
+ $('foot').innerHTML=`<span>${embedded?'离线数据 · 双击启动额度看板.cmd 查看更新':'本机 Token · 每分钟刷新'}　·　扫描 ${num(M.files)} 个文件　·　北京时间</span><button class="link" id="audit">数据检查与统计口径 ${icon('arrow')}</button>`;
  $('audit').onclick=help;
  if(!list().length){$('body').innerHTML='<div class="panel empty">还没有发现带周额度的 Codex 记录。使用 Codex 完成一次对话后再刷新。</div>';$('asof').textContent='最近扫描 '+stamp(M.updated);return}
  const r=list()[0],a=r.tally,left=100-r.pc,cache=a.i+a.c?a.c/(a.i+a.c):null;
- $('asof').textContent=(embedded?'快照':'最近扫描')+' '+stamp(M.updated)+'　·　最后记录 '+dt(r.last);
+ $('asof').textContent=(embedded?'快照':'最近扫描')+' '+stamp(M.updated)+'　·　'+liveStatus(r)+'　·　本机调用 '+(r.lastLocal?dt(r.lastLocal):'暂无');
  const expired=!active(r),isOld=now()-r.last>3600000;
- const notice=[expired?'该周期已到期，尚未读到下一轮记录。':isOld?'上次用量记录已超过一小时，以下百分比可能滞后。':'',M.errors+M.skipped?'有文件或记录未能读取，请检查统计口径。':''].filter(Boolean).join(' ');
+ const notice=[active(r)&&left<=20?'本轮额度仅剩 '+left+'%。':'',r.isolated?'本轮有 '+neat(r.isolated)+' 个百分点的官方增量无对应本机调用，已排除相关区间。':'',expired?'该周期已到期，尚未读到下一轮记录。':isOld?'上次用量记录已超过一小时，以下百分比可能滞后。':'',M.errors+M.skipped?'有文件或记录未能读取，请检查统计口径。':''].filter(Boolean).join(' ');
  const opts=[...new Set(list().map(r=>r.plan))];
  if(!opts.includes(filter))filter='all';
  $('body').innerHTML=`${notice?'<div class="notice">'+notice+'</div>':''}<section class="summary">
@@ -69,7 +132,7 @@ function render(){
  <div class="panel metrics">${metricBox('token','本轮已用 Token',tok(a.n,true),'本机记录 '+num(a.requests)+' 次调用')}
  ${metricBox('money','API 等值（人民币）',money(amount(a)),a.unknown?'仅含有定价的模型':'按标准速度折算')}
  ${metricBox('trend','满周 Token 估算',r.est?tok(r.est.n,true):'待积累',r.est?quality(r)+' · '+r.span+' 点':'等待首个完整的 1% 区间',!r.est)}</div></section>
- <div class="mid"><section class="panel chart"><div class="between"><h2>各周期对比</h2><div class="menu" id="menu"></div></div><div id="plot"></div></section>
+ ${livePanel(r)}<div class="mid"><section class="panel chart"><div class="between"><h2>各周期对比</h2><div class="menu" id="menu"></div></div><div id="plot"></div></section>
  <section class="panel mix"><div class="between"><h2>本轮用量构成</h2><button class="link" data-open="${r.id}">查看明细 ${icon('arrow')}</button></div>
  <div class="between cache"><span>输入缓存命中率</span><b>${cache===null?'—':pct(cache)}</b></div>
  <div class="strip">${[['c','#3169e9'],['i','#29baa7'],['o','#ffad4a']].map(([k,col])=>a[k]?'<i style="background:'+col+';flex:'+a[k]+'"></i>':'').join('')}</div>
@@ -78,20 +141,20 @@ function render(){
  <section class="history panel"><div class="between rowhead"><h2>重置记录<span class="count" id="count"></span></h2><div class="toolbar">
  <select id="plan" aria-label="筛选套餐"><option value="all">全部套餐</option>${opts.map(p=>`<option value="${p}">${plan({plan:p})}</option>`).join('')}</select>
  <select id="order" aria-label="时间排序"><option value="desc">最新在前</option><option value="asc">最早在前</option></select></div></div>
- <div class="tablewrap"><table><thead><tr><th>重置时间（推算）</th><th>套餐</th><th>末次已用</th><th class="num">已用 Token</th><th class="num">API 等值</th><th class="num">每 1% Token</th><th class="num">满周 Token 估算</th><th class="num">满周等值</th><th>样本与可信度</th><th>详情</th></tr></thead><tbody id="rows"></tbody></table></div></section>`;
+ <div class="tablewrap"><table><thead><tr><th>重置时间（推算）</th><th>套餐</th><th>末次已用</th><th class="num">末次剩余</th><th class="num">已用 Token</th><th class="num">API 等值</th><th class="num">每 1% Token</th><th class="num">满周 Token 估算</th><th class="num">较上轮</th><th class="num">满周等值</th><th>样本与可信度</th><th>详情</th></tr></thead><tbody id="rows"></tbody></table></div></section>`;
  $('plan').value=filter;$('order').value=sort;
  $('plan').onchange=e=>{filter=e.target.value;renderHistory()};
  $('order').onchange=e=>{sort=e.target.value;renderHistory()};
  renderHistory();
 }
-const metrics={n:'已用 Token',est:'满周估算',quotaMoney:'满周等值',money:'API 等值',pc:'已用比例'};
+const metrics={n:'已用 Token',est:'满周估算',quotaMoney:'满周等值',money:'API 等值',pc:'已用比例',left:'末次剩余'};
 const isProjection=()=>['est','quotaMoney'].includes(metric);
-const value=r=>metric==='quotaMoney'?(r.est?.usd==null?null:r.est.usd*fx):metric==='est'?r.est?.n:metric==='money'?(amount(r.tally)==null?null:r.tally.usd*fx):metric==='pc'?r.pc:r.tally.n;
-const fmt=x=>x==null?'待积累':['money','quotaMoney'].includes(metric)?money(x/fx):metric==='pc'?neat(x)+'%':tok(x);
+const value=r=>metric==='left'?r.left:metric==='quotaMoney'?(r.est?.usd==null?null:r.est.usd*fx):metric==='est'?r.est?.n:metric==='money'?(amount(r.tally)==null?null:r.tally.usd*fx):metric==='pc'?r.pc:r.tally.n;
+const fmt=x=>x==null?(metric==='left'?'未结束':'待积累'):['money','quotaMoney'].includes(metric)?money(x/fx):['pc','left'].includes(metric)?neat(x)+'%':tok(x);
 function chart(){
  $('menu').innerHTML=Object.entries(metrics).map(([k,label])=>`<button data-mode="${k}" class="${metric===k?'selected':''}" aria-pressed="${metric===k}">${label}</button>`).join('');
  const a=rows().sort((x,y)=>x.start-y.start),max=Math.max(1,...a.map(x=>value(x)||0)),power=10**Math.floor(Math.log10(max));
- const high=metric==='pc'?100:Math.ceil(max/power*2)*power/2;
+ const high=['pc','left'].includes(metric)?100:Math.ceil(max/power*2)*power/2;
  const axis=Array.from({length:5},(_,i)=>'<span>'+fmt((4-i)*high/4)+'</span>').join('');
  const bars=a.map(r=>`<button class="bar ${isProjection()&&gapWarning(r)?'uncertain':''} ${r.plan==='pro'?'pro':''} ${active(r)?'latest':''}" data-open="${r.id}" aria-label="${dt(r.start)} ${metrics[metric]} ${fmt(value(r))}">${value(r)==null?'<span class="missing">—</span>':'<span class="column" style="height:'+100*value(r)/high+'%"></span>'}<time>${axisDate(r.start)}</time></button>`).join('');
  const plans=[...new Set(a.map(r=>r.plan))].map(k=>`<span><i class="dot" style="background:${k==='pro'?'#0bab98':'#4279ed'}"></i>${plan({plan:k})}</span>`).join('');
@@ -101,9 +164,9 @@ function chart(){
 function renderHistory(){
  $('count').textContent=rows().length+' 个周期';
  $('rows').innerHTML=rows().map(r=>`<tr data-open="${r.id}"><td>${dt(r.start)}${active(r)?'<span class="active">当前</span>':''}</td><td>${tag(r)}</td>
- <td><span class="mini"><i style="width:${r.pc}%"></i></span>${r.pc}%</td><td class="num" title="${num(r.tally.n)}">${tok(r.tally.n)}</td><td class="num">${money(amount(r.tally))}</td>
+ <td><span class="mini"><i style="width:${r.pc}%"></i></span>${r.pc}%</td><td class="num" title="${dt(r.last)}">${residual(r)}</td><td class="num" title="${num(r.tally.n)}">${tok(r.tally.n)}</td><td class="num">${money(amount(r.tally))}</td>
  <td class="num">${r.est?tok(r.est.n/100):'—'}</td><td class="num">${r.est?tok(r.est.n):'<span class="disabled">待积累</span>'}</td>
- <td class="num">${money(r.est?.usd)}</td><td><span title="跳过 ${r.missed} 个百分点" class="${gapWarning(r)||r.est?.level==='低'?'warn':'info'}">${r.span} 点${r.est?' · '+quality(r):r.missed?' · 跳过 '+r.missed+' 点':''}</span></td><td><button class="link" aria-label="${dt(r.start)} 明细">明细 ${icon('arrow')}</button></td></tr>`).join('');
+ <td class="num" title="与上一轮满周 Token 估算相比">${deltaText(r)}</td><td class="num">${money(r.est?.usd)}</td><td><span title="跳过 ${r.missed} 个百分点" class="${gapWarning(r)||r.est?.level==='低'?'warn':'info'}">${r.span} 点${r.est?' · '+quality(r):r.missed?' · 跳过 '+r.missed+' 点':''}</span></td><td><button class="link" aria-label="${dt(r.start)} 明细">明细 ${icon('arrow')}</button></td></tr>`).join('');
  chart();
 }
 
@@ -121,9 +184,9 @@ function details(r){
  const gaps=points.filter(m=>m.delta&&!m.valid).map(m=>dt(m.t)+'　'+(m.pc-m.delta)+'% → '+m.pc+'%');
  modal(plan(r)+' · '+dt(r.start)+' 重置',`<div class="between"><h3>${active(r)?'本轮':'周期'}用量</h3>${tag(r)}</div>
  ${line('记录到的 Token',num(a.n))}${line('标准 API 等值',money(amount(a))+(amount(a)!=null?'（$'+neat(a.usd)+'）':''))}${a.write?line('若普通输入全按 30 分钟缓存写入',money(a.usd+a.write)):''}
- ${line('本机记录区间',dt(r.first)+' — '+dt(r.last))}${line('原定重置时间',stamp(r.end))}
+ ${line('本轮观测区间',dt(r.first)+' — '+dt(r.last))}${line('原定重置时间',stamp(r.end))}
  <div class="plotdetail">${line('累计已用比例',r.from+'% → '+r.pc+'%')}${graph}<div class="between hint"><span>${dt(r.first)}</span><span>${gaps.length?'橙色虚线不参与估算':''}</span><span>${dt(r.last)}</span></div></div>
- <h3>${quality(r)}</h3>${line('有效样本',r.span+' 个百分点')}${estimate}
+ ${ledgerDetail(r)}<h3>${quality(r)}</h3>${line('有效样本',r.span+' 个百分点')}${estimate}
  <p>${r.missed?'已排除 '+r.missed+' 个百分点。':''}${r.reversals?'忽略了 '+r.reversals+' 条低于已见进度的读数，相关调用仍计入用量。':''}${gaps.length?'跳变或长间隔<br>'+gaps.join('<br>'):''}</p>
  <h3>模型与费用</h3>${r.models.map(([m,k])=>line(m,tok(k.n)+' · '+money(amount(k)))).join('')}
  ${line('自动审查（另计）',num(r.review))}${line('未定价 Token（不含审查）',num(a.unknown))}
@@ -135,18 +198,20 @@ function help(){
  const m=data?.meta;
  modal('统计口径与设置',`<h3>折算汇率</h3><form id="settings" class="toolbar"><label>1 美元 = <input aria-label="美元兑人民币" id="fx" type="number" min="0.01" max="1000" step="0.0001" value="${fx}" required> 元</label><button class="btn primary">保存</button></form>
  <p>默认采用 2026 年 12 月 28 日的 6.7017，不联网获取汇率。修改后统一重算历史金额。</p>
- <h3>怎样识别一次重置</h3><p>从当前账号的本机 Codex 会话和压缩归档读取七天窗口。用原定结束时间减去七天推算起点，允许结束时间有两分钟偏差。相同窗口只记一次。提前刷新、升级套餐也可能产生新窗口，记录不能说明具体原因。页面按最后记录区分账号，团队用量单列。</p>
+ <h3>官方额度与本机 Token</h3><p>桌面版通过已登录的 Codex CLI，每分钟读取官方七天窗口，按匿名账号标识和重置时刻匹配本机用量。可在「启动与更新」关闭官方同步或通知。缺少 CLI、未登录或请求失败时保留最后读数并继续统计本机。官方读数不提供固定 Token 上限。</p><p>速度取最近 60 分钟内连续观测的平均值，至少 10 分钟，跨越 15 分钟的断点不外推。非本机消耗也会影响耗尽时间。历史剩余取末次观测，未用等值只作估算。环比为两轮估算 Token 的变化，不能单独用于判断官方增减配额。</p><h3>怎样识别一次重置</h3><p>综合官方读数和本机 Codex 会话及压缩归档的七天窗口。用原定结束时间减去七天推算起点，允许结束时间有两分钟偏差。相同窗口只记一次。提前刷新、升级套餐也可能产生新窗口，记录不能说明具体原因。页面按最后记录区分账号，团队用量单列。</p>
  <h3>满周估算为什么会变化</h3><p>统计百分比每次完整上升 1 点期间的本机 Token。排除首尾残段、不连续的跳变、超过 3 小时或没有可计量调用的区间。有效段合计除以百分点数再乘 100 得到满周估算。有 1 个有效百分点就开始估算。1 至 4 点可信度低，5 至 19 点可信度中等，20 点及以上可信度较高。可信度仅根据样本量分档，不能保证误差范围。跳过点数超过有效样本的四分之一时，标为「缺口较多」。这些阈值是本看板的筛选规则。</p>
  <p>共享额度可能包含网页端或其他设备消耗，快速模式和缓存也会影响可用量。即使样本充足，推算仍可能偏离实际。自动审查只单列，不计入图表与费用。</p>
  <h3>价格与数据来源</h3><p>按每次请求分别计算普通输入、缓存输入和输出。API 等值参照 2026 年 12 月 28 日标准美元价，输入超 27.2 万按长上下文计价。基准不含额外缓存写入、工具等费用，不代表实际账单或赠送余额。未知模型只统计 Token。</p>
  <p><a href="https://developers.openai.com/api/docs/pricing" target="_blank" rel="noreferrer">API 价格</a>　<a href="https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits" target="_blank" rel="noreferrer">共享额度说明</a></p>
- ${m?line('扫描文件 / 无法读取',m.files+' / '+m.skipped)+line('异常记录 / 跨会话重复',m.errors+' / '+m.duplicates)+line('无法归入周窗口的请求',m.unplaced):''}<p>只在本机处理数据。缓存保存统计字段，不保存对话正文和密钥。时间均为北京时间。</p>`);
+ ${m?line('扫描文件 / 无法读取',m.files+' / '+m.skipped)+line('异常记录 / 跨会话重复',m.errors+' / '+m.duplicates)+line('无法归入周窗口的请求',m.unplaced):''}<p>历史保存在本机。缓存保存统计字段，不保存对话正文和密钥。时间均为北京时间。</p>`);
  $('settings').onsubmit=e=>{e.preventDefault();fx=Number($('fx').value);try{localStorage.setItem('quota_fx',fx)}catch{}$('modal').close();if(data)render()};
 }
 $('account').onchange=e=>{idx=Number(e.target.value);filter='all';render()};
 $('help').onclick=help;$('close').onclick=()=>$('modal').close();
 $('modal').onclick=e=>{if(e.target===$('modal'))$('modal').close()};
 $('body').onclick=e=>{
+ const scale=e.target.closest('[data-zoom]');
+ if(scale){zoom=Number(scale.dataset.zoom);document.querySelector('.livepanel').outerHTML=livePanel(list()[0]);return}
  const target=e.target.closest('[data-open]'),mode=e.target.closest('[data-mode]');
  if(mode){metric=mode.dataset.mode;chart()}
  if(target)details(list().find(r=>r.id===target.dataset.open));
@@ -160,10 +225,10 @@ $('body').addEventListener('pointerover',e=>{
 $('body').addEventListener('pointerout',e=>{if(e.target.closest('.bar'))$('tip').hidden=true});
 window.addEventListener('scroll',()=>$('tip').hidden=true,true);
 $('export').onclick=()=>{
- const out=[['推算重置时间','原定下次重置','套餐','首次已用%','末次已用%','本机Token','普通输入','缓存输入','输出','另计自动审查','API等值人民币','未计价Token','有效百分点','跳过百分点','每1%Token','满周估算Token','满周API等值人民币','估算说明','汇率']];
+ const out=[['推算重置时间','原定下次重置','套餐','首次已用%','末次已用%','本机Token','普通输入','缓存输入','输出','另计自动审查','API等值人民币','未计价Token','有效百分点','跳过百分点','每1%Token','满周估算Token','满周API等值人民币','估算说明','汇率','末次剩余%','未用Token估算','未用人民币等值','满周Token环比%','最近官方读数','官方增量无本机调用点数','近期点数每小时','预计用完']];
  for(const r of rows()){
    const a=r.tally,v=amount(a);
-   out.push([stamp(r.start),stamp(r.end),plan(r),r.from,r.pc,a.n,a.i,a.c,a.o,r.review,v==null?'':(v*fx).toFixed(2),a.unknown,r.span,r.missed,r.est?Math.round(r.est.n/100):'',r.est?Math.round(r.est.n):'',r.est?.usd==null?'':(r.est.usd*fx).toFixed(2),quality(r),fx]);
+   out.push([stamp(r.start),stamp(r.end),plan(r),r.from,r.pc,a.n,a.i,a.c,a.o,r.review,v==null?'':(v*fx).toFixed(2),a.unknown,r.span,r.missed,r.est?Math.round(r.est.n/100):'',r.est?Math.round(r.est.n):'',r.est?.usd==null?'':(r.est.usd*fx).toFixed(2),quality(r),fx,r.left??'',r.closed&&r.est?Math.round(r.est.n*r.left/100):'',r.closed&&r.est?.usd!=null?(r.est.usd*fx*r.left/100).toFixed(2):'',r.comparison?r.comparison.pct.toFixed(2):'',r.lastOfficial?stamp(r.lastOfficial):'',r.isolated,r.pace?r.pace.rate.toFixed(2):'',paceText(r)]);
  }
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+out.map(row=>row.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
  a.download='Codex-额度记录-'+stamp(data.meta.updated).slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);

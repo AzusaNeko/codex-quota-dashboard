@@ -76,6 +76,8 @@ module.exports={scan,indexFile,cacheDir};
 if(!isMainThread&&workerData?.quota){
   const {summarize}=require('./periods.cjs');
   const result=scan(workerData.root,cacheDir(),progress=>parentPort.postMessage({progress}));
+  result.meta.feed=workerData.feed;
+  for(const row of workerData.official||[])result.rows.push(row);
   parentPort.postMessage({data:summarize(result)});
 }
 if(require.main===module&&isMainThread){

@@ -31,7 +31,7 @@ function paintCalendar(){
  html+='<div class="calday">'+calDay.replaceAll('-',' / ')+(calDay===today?'　今天':'')+'</div>';
  if(calDay===forecast)html+='<div class="between calitem">'+tag(live)+'<span>预计 '+stamp(live.end).slice(11,16)+' 重置</span><span class="muted">如提前重置将自动更新</span></div>';
  for(const item of marks[calDay]||[]){
-  html+='<div class="between calitem">'+tag(item)+'<span>'+stamp(item.start).slice(11,16)+' 重置</span><span>已用 '+item.pc+'%</span><span>'+tok(item.tally.n)+' Token</span><span class="'+(item.span<5||gapWarning(item)?'warn':'info')+'">'+(item.est?'满周约 '+tok(item.est.n)+' · ':'')+quality(item)+'</span><button class="link" data-detail="'+item.id+'">明细 '+icon('arrow')+'</button></div>';
+  html+='<div class="between calitem">'+tag(item)+'<span>'+stamp(item.start).slice(11,16)+' 重置</span><span>已用 '+item.pc+'%'+(item.closed?' · 余 '+item.left+'%':'')+'</span><span>'+tok(item.tally.n)+' Token</span><span class="'+(item.span<5||gapWarning(item)?'warn':'info')+'">'+(item.est?'满周约 '+tok(item.est.n)+' · ':'')+quality(item)+'</span><button class="link" data-detail="'+item.id+'">明细 '+icon('arrow')+'</button></div>';
  }
  if(!marks[calDay]&&calDay!==forecast)html+='<p class="calempty">这一天没有记录到重置。</p>';
  html+='<div class="hint calnote">仅标记有本机记录的周期和最近一次预计重置。空白日期不代表额度一定没有变化。</div>';
@@ -80,6 +80,8 @@ function setOptions(info){
  optsButton.textContent=info.stage==='ready'?'新版 '+info.next+' 可用':'启动与更新';
  if(!$('updateState'))return;
  $('startup').checked=info.startup;
+ $('liveMode').checked=info.live;
+ $('warningMode').checked=info.alerts;
  $('automatic').checked=info.auto;
  $('updateState').textContent=info.info||'等待检查';
  $('updateAction').textContent=info.stage==='ready'?(info.mac?'打开更新镜像':'立即重启更新'):'检查更新';
@@ -92,13 +94,18 @@ async function changeOption(name,value){
 function openUpdates(){
  modal('启动与更新',
   '<h3>Codex 额度看板 · v'+(optionsState?.version||'')+'</h3>'+
+  '<label class="between line">每分钟读取 Codex 官方周额度<input type="checkbox" id="liveMode" style="width:18px;min-height:18px;height:18px"></label>'+
+  '<label class="between line">低额度通知（剩余 20%、10%、5%）<input type="checkbox" id="warningMode" style="width:18px;min-height:18px;height:18px"></label>'+
+  '<p>使用已登录的 Codex CLI，断网或未安装时显示本机数据。提醒按账号与周期去重，需系统允许通知。</p>'+
   '<label class="between line">登录 '+(optionsState?.mac?'macOS':'Windows')+' 后启动悬浮条<input type="checkbox" id="startup" style="width:18px;min-height:18px;height:18px"></label>'+
   '<label class="between line">'+(optionsState?.mac?'自动检查并下载新版镜像':'自动检查、下载并在退出时更新')+'<input type="checkbox" id="automatic" style="width:18px;min-height:18px;height:18px"></label>'+
   '<p>启动后和每 6 小时检查一次 GitHub 正式版。只下载通过签名验证的更新。'+(optionsState?.mac?'下载后点「打开更新镜像」，应用会退出。将新版拖到「应用程序」替换旧版。':'关闭主窗口会收起到悬浮条，选择托盘菜单的「更新并退出」才会退出。')+'</p>'+
   '<div class="plotdetail"><div id="updateState" role="status"></div></div>'+
   '<div class="between"><button id="repo" class="link">查看 GitHub 源码</button><button class="btn primary" id="updateAction">检查更新</button></div>'+
-  '<h3>隐私</h3><p>检查和下载只访问 GitHub 及其发布资源服务器，不上传用量、会话或密钥。关闭自动更新后仍可手动检查。</p>');
+  '<h3>隐私</h3><p>额度由 Codex CLI 向 OpenAI 查询。更新检查和下载只访问 GitHub 及其发布资源服务器，不上传用量、会话或密钥。关闭自动更新后仍可手动检查。</p>');
  if(optionsState)setOptions(optionsState);
+ $('liveMode').onchange=e=>changeOption('live',e.target.checked);
+ $('warningMode').onchange=e=>changeOption('alerts',e.target.checked);
  $('startup').onchange=e=>changeOption('startup',e.target.checked);
  $('automatic').onchange=e=>changeOption('auto',e.target.checked);
  $('updateAction').onclick=()=>changeOption(optionsState?.stage==='ready'?'install':'check');

@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,Menu,Tray,ipcMain,dialog,shell,session,screen}=require('electron');
+const {app,BrowserWindow,Menu,Tray,Notification,ipcMain,dialog,shell,session,screen}=require('electron');
 const {Worker}=require('node:worker_threads');
 const path=require('node:path');
 const os=require('node:os');
@@ -13,18 +13,55 @@ const userData=path.join(app.getPath('appData'),'CodexQuotaDesktop');
 app.setPath('userData',userData);
 if(!mac)app.setAppUserModelId('Local.CodexQuota.Desktop');
 let main,worker,state={busy:false};
+const {reader,history}=require('./official.cjs');
+const {alertFor}=require('./analytics.cjs');
+let feed={status:'waiting',at:0},ledger,client,requeue=false,pollTimer;
+function updateApp(){
+ if(worker){requeue=true;return}
+ scan();
+}
+function startFeed(){
+ const file=path.join(userData,'official-usage-v1.jsonl');
+ try{ledger=history(file)}catch{feed.status='storage';ledger={rows:[],save(e){this.rows.push(e);throw Error('cannot persist')}}}
+ feed.at=ledger.rows.at(-1)?.[0]||0;
+ const cwd=path.join(userData,'codex-reader');
+ fs.mkdirSync(cwd,{recursive:true});
+ client=reader(cwd,e=>{
+    let status='ok';
+    try{ledger.save(e)}catch{status='storage'}
+    feed={status,at:e[0]};updateApp();
+ },status=>{feed.status=status;updateApp()});
+ if(prefs.live===false||process.env.QUOTA_OFFLINE==='1')feed.status='off';else client.read();
+ pollTimer=setInterval(()=>{if(prefs.live!==false&&process.env.QUOTA_OFFLINE!=='1')client.read()},60000);pollTimer.unref();
+}
+function refresh(){if(prefs.live!==false&&process.env.QUOTA_OFFLINE!=='1')client?.read(true);updateApp()}
+function alerts(){
+ if(prefs.alerts===false||leaving)return;
+ const groups=state.data?.accounts||[];
+ const r=groups.find(g=>g[0].owner===selected)?.[0]||groups[0]?.[0];
+ if(!r)return;
+ prefs.warned??={};
+ const alert=alertFor(r,prefs.warned,Date.now());
+ if(!alert)return;
+ persist();
+ if(bar&&!bar.isDestroyed())bar.webContents.send('bar:warning',alert);
+ if(Notification.isSupported()){
+   try{const n=new Notification({title:'Codex 额度提醒',body:'本轮剩余 '+alert.left+'%，已达到 '+alert.threshold+'% 提醒线。点击查看用量。',silent:true});
+   n.on('click',()=>expand());n.show()}catch{}
+ }
+}
 const settings=path.join(userData,'window.json');
 function scan(){
  if(worker)return;
  state={busy:true,data:state.data};
- const job=worker=new Worker(path.join(__dirname,'scan.cjs'),{workerData:{quota:true,root:source}});
+ const job=worker=new Worker(path.join(__dirname,'scan.cjs'),{workerData:{quota:true,root:source,feed,official:ledger?.rows||[]}});
  const fail=()=>{state={busy:false,data:state.data,error:'读取失败，请检查本机 Codex 会话目录权限后点击刷新。'};barData()};
  job.on('message',msg=>{
    if(msg.progress)state.progress=msg.progress;
-   if(msg.data){state={busy:false,data:msg.data};barData()}
+   if(msg.data){state={busy:false,data:msg.data};barData();alerts()}
  });
  job.on('error',fail);
- job.on('exit',()=>{if(state.busy)fail();worker=null});
+ job.on('exit',()=>{if(state.busy)fail();worker=null;if(requeue&&!leaving){requeue=false;scan()}});
 }
 function verify(e){
  if(!main||main.isDestroyed()||e.sender!==main.webContents||
@@ -53,7 +90,7 @@ function barData(){
  const r=(groups.find(a=>a[0].owner===selected)||groups[0])?.[0];
  if(!r&&!state.data&&!state.error)return;
  const plan=({pro:'Pro 200',prolite:'Pro 100',team:'Team',business:'Business',plus:'Plus',pro_max:'Pro 500'})[r?.plan]||'Codex';
- bar.webContents.send('bar:data',{plan,fx,r:r?{pc:r.pc,tally:r.tally,est:r.est,span:r.span,missed:r.missed,last:r.last,end:r.end}:null,error:!!state.error});
+ bar.webContents.send('bar:data',{plan,fx,r:r?{pc:r.pc,tally:r.tally,est:r.est,span:r.span,missed:r.missed,source:r.source,pace:r.pace,last:r.last,end:r.end}:null,error:!!state.error});
  if(tray&&!tray.isDestroyed())tray.setToolTip(title+(r?' · '+plan+' 剩余 '+(100-r.pc)+'%':''));
 }
 function fold(){
@@ -83,7 +120,7 @@ function autoStart(){
  return item?item.enabled:info.openAtLogin;
 }
 function appInfo(){
- return {mac,...updates.status(),auto:prefs.auto!==false,startup:autoStart()};
+ return {mac,live:prefs.live!==false,alerts:prefs.alerts!==false,...updates.status(),auto:prefs.auto!==false,startup:autoStart()};
 }
 function announce(){
  if(main&&!main.isDestroyed()&&!main.webContents.isLoadingMainFrame()){
@@ -107,6 +144,12 @@ function setupUpdates(){
  ipcMain.handle('desktop:options',async(e,name,enabled)=>{
    verify(e);
    if(name==='check')updates.check();
+   if(name==='live'&&typeof enabled==='boolean'){
+     prefs.live=enabled;persist();
+     if(!enabled){client.close();feed.status='off'}else{feed.status='waiting';client.read(true)}
+     updateApp();
+   }
+   if(name==='alerts'&&typeof enabled==='boolean'){prefs.alerts=enabled;persist();if(enabled)alerts()}
    if(name==='startup'&&typeof enabled==='boolean'){
      app.setLoginItemSettings(mac?{openAtLogin:enabled}:{...login,openAtLogin:enabled,enabled});
    }
@@ -138,7 +181,7 @@ function menu(){
  {label:'悬浮条置顶',type:'checkbox',checked:prefs.pin!==false,click:item=>{prefs.pin=item.checked;bar.setAlwaysOnTop(prefs.pin);persist()}},
  {label:'紧凑模式',type:'checkbox',checked:!!prefs.compact,click:item=>{prefs.compact=item.checked;bar.setBounds(position());persist()}},
  {label:'恢复默认位置',click:()=>{const b=position(true);prefs.x=b.x;prefs.y=b.y;bar.setBounds(b);persist();fold()}},
- {label:'立即刷新',click:()=>scan()},
+ {label:'立即刷新',click:refresh},
  {type:'separator'},
  {label:'启动与更新 · v'+version,click:()=>expand('updates')},
  ...(updates.status().stage==='ready'?[{label:(mac?'打开更新镜像 ':'立即更新到 ')+updates.status().next,click:installNow}]:[]),
@@ -187,7 +230,22 @@ function makeBar(){
  return bar.loadFile(barPage);
 }
 
+function registerNotifications(){
+ if(process.platform!=='win32'||!app.isPackaged||!process.env.APPDATA)return;
+ const programs=path.join(process.env.APPDATA,'Microsoft','Windows','Start Menu','Programs','CodexQuota Dashboard');
+ const link=path.join(programs,'Codex 额度看板.lnk');
+ try{
+   fs.mkdirSync(programs,{recursive:true});
+   if(fs.existsSync(link)){
+     const item=shell.readShortcutLink(link);
+     if(item.target!==process.execPath||item.appUserModelId==='Local.CodexQuota.Desktop')return;
+   }
+   shell.writeShortcutLink(link,'create',{target:process.execPath,cwd:path.dirname(process.execPath),icon:process.execPath,
+     iconIndex:0,appUserModelId:'Local.CodexQuota.Desktop',toastActivatorClsid:'{887A76BA-D15C-4F30-81A9-04586662402D}'});
+ }catch{/* The in-app alert remains available if the shell denies registration. */}
+}
 async function start(){
+ registerNotifications();
  if(mac){
    Menu.setApplicationMenu(Menu.buildFromTemplate([
      {label:title,submenu:[{label:'打开看板',click:()=>expand()},{label:'重置日历',click:()=>expand('calendar')},{role:'hide'},{role:'quit'}]},
@@ -225,7 +283,7 @@ async function start(){
  });
  ipcMain.handle('quota:read',(e,force)=>{
    verify(e);
-   if(force===true||(!state.error&&Date.now()-(state.data?.meta.updated||0)>60000))scan();
+   if(force===true)refresh();else if(!state.error&&Date.now()-(state.data?.meta.updated||0)>60000)scan();
    return state;
  });
  ipcMain.handle('quota:export',async(e,csv)=>{
@@ -244,6 +302,7 @@ async function start(){
    }
  });
  main.on('minimize',()=>{if(!leaving)fold()});
+ startFeed();
  scan();
  setupUpdates();
  await Promise.all([makeBar(),main.loadFile(index)]);
@@ -252,7 +311,7 @@ async function start(){
 if(!app.requestSingleInstanceLock())app.quit();
 else {
  app.on('second-instance',(_e,args)=>{if(!args.includes('--autostart'))expand()});
- app.on('before-quit',()=>{leaving=true;tray?.destroy()});
+ app.on('before-quit',()=>{leaving=true;clearInterval(pollTimer);client?.close();tray?.destroy()});
  app.on('window-all-closed',()=>{worker?.terminate();app.quit()});
  app.whenReady().then(start).catch(e=>{dialog.showErrorBox(title,'启动失败\n'+e.message);app.quit()});
 }

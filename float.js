@@ -22,7 +22,7 @@ bridge.update(({r,plan,fx,error})=>{
  if(!r){$('left').textContent=error?'读取失败':'暂无记录';return}
  const expired=r.end<=Date.now(),stale=Date.now()-r.last>3600000;
  const fmt=t=>new Date(t+28800000).toISOString().slice(5,16).replace('-','/').replace('T',' ');
- $('name').textContent=plan;
+ $('name').textContent=plan+(r.source==='official'&&!stale?' · 官方':' · 本机');
  $('left').textContent=(expired||stale?'上次 ':'剩余 ')+(100-r.pc)+'%';
  $('plan').classList.toggle('warn',expired||stale||r.pc>=90||!!error);
  $('tokens').textContent=display(r.tally.n);
@@ -34,6 +34,10 @@ bridge.update(({r,plan,fx,error})=>{
  $('rmb').textContent=r.tally.unknown===r.tally.n?'—':'¥'+Math.round(r.tally.usd*fx).toLocaleString('zh-CN');
  $('next').textContent=expired?'原定重置':'预计重置';
  $('reset').textContent=fmt(r.end);
- strip.title='最后记录 '+fmt(r.last)+' · 拖动调整位置 · 双击打开看板 · 右键设置';
+ strip.title=(r.pace?'消耗 '+r.pace.rate.toFixed(1)+' 点/时 · ':'')+'最后记录 '+fmt(r.last)+' · 拖动调整位置 · 双击打开看板 · 右键设置';
+});
+bridge.warning(({left})=>{
+ strip.animate([{backgroundColor:'#92420e'},{backgroundColor:'#604023'},{backgroundColor:'#92420e'}],{duration:2200,iterations:4});
+ $('left').textContent='剩余 '+left+'%';
 });
 bridge.action('ready');

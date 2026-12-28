@@ -2,7 +2,7 @@
 
 [下载 Windows / macOS 桌面版](https://github.com/AzusaNeko/codex-quota-dashboard/releases/latest) · [版本记录](https://github.com/AzusaNeko/codex-quota-dashboard/releases) · [MIT](LICENSE)
 
-通过 Windows 或 macOS 悬浮条查看本机最后记录的剩余额度，用重置日历对比每轮实际 Token、按 API 价格折算的人民币金额和满周估算。支持提前重置、跨月记录和 CSV 导出，无需提供密钥。独立社区项目，与 OpenAI 无隶属关系。
+通过 Windows 或 macOS 悬浮条查看官方周额度与本机 Token 用量，用重置日历对比每轮实际 Token、按 API 价格折算的人民币金额和满周估算。支持提前重置、跨月记录和 CSV 导出，无需提供密钥。独立社区项目，与 OpenAI 无隶属关系。
 
 A Windows and macOS desktop widget and local dashboard for Codex usage. Compare reset windows, review sample gaps and export usage history without providing an API key. The interface is in Simplified Chinese. Estimates are derived from local logs and can differ from account-wide usage.
 
@@ -19,11 +19,22 @@ A Windows and macOS desktop widget and local dashboard for Codex usage. Compare 
 3. 在「启动与更新」里选择是否随系统登录启动。右键悬浮条可切换置顶、紧凑模式、恢复位置或退出。关闭主窗口会收回悬浮条。
 4. 选择账号分组和套餐，在图表或表格中点击一个周期查看有效样本、跳过的百分点、模型明细及按日用量。导出范围跟随当前筛选。
 
+## 双数据源
+
+桌面版默认调用已安装、已登录的 [Codex CLI](https://learn.chatgpt.com/docs/app-server)，经本地标准输入输出读取 `account/rateLimits/read`，并监听额度变化通知。只读取周进度、套餐、重置时间以及用于匹配的账号标识。不调用模型、不开启新对话，不读取或拷贝认证文件。CLI 自身会使用登录会话连接 OpenAI。每分钟查询，失败时最多退避五分钟，未安装或不可用时仍可查看本机统计。自定义 CLI 可通过 `CODEX_QUOTA_CLI` 指定可信的绝对可执行文件路径。Mac 从访达启动时请确保 CLI 位于常用路径。
+
+在「启动与更新」可以独立关闭官方查询和低额度通知。官方读数记录在应用数据目录的 `official-usage-v1.jsonl` 中，包含时间、账号摘要、用量比例、套餐及重置窗口，无原始账号信息。历史不会上传。网页版只读本地记录。
+
+- 绿色表示官方读数，蓝色表示本地记录。可查看最近一小时、24 小时和本轮趋势。跳变、两次官方采样间无对应本机调用的进度增长不参与满周估算，数据不足时无法区分其他设备、网页消耗或延迟上报。
+- 近期速度按最长 60 分钟连续观测的百分点变化折算，样本不足 10 分钟、读数过期或中断时暂不预测。根据当前速度计算预计用完时间，重置前预计用不完时直接标明。
+- 旧周期剩余以最后观测为准。未用 Token 和人民币为估算，不能结转或兑现。相邻周期比较的是按本机工作负载估算的满周 Token，不代表官方配额增减。
+- 剩余不高于 20%、10%、5% 时提醒。同一账号同一轮每档一次，跨多档时只发最紧急一档，下一轮重新计数。系统通知展示取决于系统授权与勿扰设置。
+
 ## 怎样理解数字
 
 | 指标 | 计算方法 |
 | --- | --- |
-| 剩余百分比 | 使用本机最后观测到的周窗口读数。没有近期记录时可能滞后。 |
+| 剩余百分比 | 优先采用匹配账号和窗口的官方读数，否则使用最近记录。没有近期记录时可能滞后。 |
 | 本轮 Token | 按累计计数去重，输入已包含缓存，输出已包含推理。自动审查另列。 |
 | 满周估算 | 有效区间的本机 Token 合计 ÷ 有效百分点数 × 100。忽略不完整的首尾、非连续跳变、无调用和超过三小时的区间。 |
 | 可信度 | 0 点不估算，1–4 点低，5–19 点中等，20 点起较高。跳过点数多于有效点数的四分之一时另标记缺口。分档仅表示样本量。 |

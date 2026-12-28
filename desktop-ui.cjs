@@ -17,4 +17,4 @@ const html=input.replace('%LOCALAPPDATA%\\QuotaLocal\\v1',process.platform==='da
  .replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'">');
 fs.writeFileSync(path.join(dir,'index.html'),html);
 fs.writeFileSync(path.join(dir,'renderer.js'),js);
-for(const f of ['updates.cjs','ci-public.pem','float-preload.cjs','float.js','float.html','scan.cjs','periods.cjs','main.cjs','preload.cjs','package.json'])fs.copyFileSync(path.join(__dirname,f),path.join(dir,f));
+for(const f of ['analytics.cjs','official.cjs','updates.cjs','ci-public.pem','float-preload.cjs','float.js','float.html','scan.cjs','periods.cjs','main.cjs','preload.cjs','package.json'])fs.copyFileSync(path.join(__dirname,f),path.join(dir,f));
