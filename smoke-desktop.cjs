@@ -30,6 +30,15 @@ app.whenReady().then(async()=>{
  const dash=code=>read('index.html',code),bar=code=>read('float.html',code);
  while(!await dash("document.querySelector('tbody tr')!==null"))await pause(200);
  const widget=find('float.html');
+ assert(await bar("document.querySelectorAll('aside button').length===2&&!document.getElementById('menu')"));
+ await dash("document.getElementById('options').click()");
+ assert(await dash("!!document.getElementById('resetPosition')&&document.getElementById('pinOption').checked"));
+ await dash("document.getElementById('compactOption').click()");
+ while(!await dash("optionsState.compact"))await pause(100);
+ await dash("document.getElementById('compactOption').click()");
+ while(await dash("optionsState.compact"))await pause(100);
+ await dash("document.getElementById('close').click()");
+ console.log('PASS: two buttons and floating widget preferences in dashboard');
  assert(widget.isAlwaysOnTop());
  await dash("document.getElementById('manageGroups').click()");
  assert(await dash("!!document.getElementById('workspaceForm')&&document.getElementById('inferTeam').checked"));

@@ -73,7 +73,7 @@ function showNews(){
  const selected=items.find(e=>e.id===signalSelection)||items[0];
  const group=(e)=>'<span class="flag '+color(e)+'">'+signalTag(e)+'</span>';
  const controls=off?'<button class="btn primary" id="enableSignals">启用公开消息</button>':'<button class="btn" id="newsSync" '+(syncing?'disabled':'')+'>'+icon('refresh')+(syncing?'同步中':'重新同步')+'</button>';
- const headline=off?'可在「启动与更新」随时关闭':a?scheduleText(a)+' · '+countdown():publicFeed.status==='ok'?'暂无明确的临时重置时间':'暂时不提供预告倒计时';
+ const headline=off?'可在「设置与更新」随时关闭':a?scheduleText(a)+' · '+countdown():publicFeed.status==='ok'?'暂无明确的临时重置时间':'暂时不提供预告倒计时';
  let html=(fromCalendar?'<button class="link" id="returnMonth">‹ 返回重置日历</button>':'')+
  '<div id="tiboInfo"><div class="between"><button id="sourceSite" class="link">Tibo.watch ↗</button><span class="hint">第三方汇总 · '+syncLabel[publicFeed.status]+'</span></div>'+
  '<h3>'+headline+'</h3><p>'+(off?'开启后每 5 分钟访问第三方公开接口，服务会看到网络地址。不会发送账号、用量或密钥。':'快照时间 '+(publicFeed.snapshot?stamp(publicFeed.snapshot):'—')+'（北京时间）。公开消息不改变个人额度、重置日或满周估算。')+'</p>'+

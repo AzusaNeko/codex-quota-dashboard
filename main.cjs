@@ -126,7 +126,7 @@ function persist(){
 function position(reset=false){
  const candidate=Number.isInteger(prefs.x)&&Number.isInteger(prefs.y)&&!reset;
  const area=(candidate?screen.getDisplayNearestPoint({x:prefs.x,y:prefs.y}):screen.getPrimaryDisplay()).workArea;
- const width=Math.min(area.width-8,prefs.tibo===true?(prefs.compact?697:956):(prefs.compact?579:813)),height=prefs.compact?45:54;
+ const width=Math.min(area.width-8,prefs.tibo===true?(prefs.compact?693:946):(prefs.compact?575:803)),height=prefs.compact?45:54;
  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
  const x=clamp(candidate?prefs.x:area.x+area.width-width-20,area.x,area.x+area.width-width);
  const y=clamp(candidate?prefs.y:area.y+64,area.y,area.y+area.height-height);
@@ -152,6 +152,13 @@ function setPinned(enabled){
  announce();
 }
 let minimizedToTray=false;
+function setCompact(enabled){
+ prefs.compact=enabled;bar.setBounds(position());persist();announce();
+}
+function resetBarPosition(){
+ const b=position(true);
+ prefs.x=b.x;prefs.y=b.y;bar.setBounds(b);persist();
+}
 function minimizeBar(){
  if(leaving||!bar||bar.isDestroyed()||!tray||tray.isDestroyed())return;
  minimizedToTray=true;
@@ -192,7 +199,7 @@ function autoStart(){
  return item?item.enabled:info.openAtLogin;
 }
 function appInfo(){
- return {mac,pinned:pinned(),tibo:prefs.tibo===true,tiboAlerts:prefs.tiboAlerts!==false,live:prefs.live!==false,alerts:prefs.alerts!==false,...updates.status(),auto:prefs.auto!==false,startup:autoStart()};
+ return {mac,pinned:pinned(),compact:!!prefs.compact,tibo:prefs.tibo===true,tiboAlerts:prefs.tiboAlerts!==false,live:prefs.live!==false,alerts:prefs.alerts!==false,...updates.status(),auto:prefs.auto!==false,startup:autoStart()};
 }
 function announce(){
  if(main&&!main.isDestroyed()&&!main.webContents.isLoadingMainFrame()){
@@ -215,6 +222,10 @@ function setupUpdates(){
  setInterval(check,6*3600000).unref();
  ipcMain.handle('desktop:options',async(e,name,enabled)=>{
    verify(e);
+   if(name==='pinned'&&typeof enabled==='boolean')setPinned(enabled);
+   if(name==='compact'&&typeof enabled==='boolean')setCompact(enabled);
+   if(name==='resetPosition')resetBarPosition();
+   if(name==='showBar')fold();
    if(name==='check')updates.check();
    if(['tibo','tiboAlerts'].includes(name)&&typeof enabled==='boolean'){
      prefs[name]=enabled;persist();news.set(prefs.tibo===true,prefs.tiboAlerts!==false);
@@ -257,11 +268,11 @@ function menu(){
  {label:mac?'最小化到菜单栏':'最小化到托盘',enabled:!minimizedToTray,click:minimizeBar},
  {type:'separator'},
  {label:'悬浮条置顶',type:'checkbox',checked:pinned(),click:item=>setPinned(item.checked)},
- {label:'紧凑模式',type:'checkbox',checked:!!prefs.compact,click:item=>{prefs.compact=item.checked;bar.setBounds(position());persist()}},
- {label:'恢复默认位置',click:()=>{const b=position(true);prefs.x=b.x;prefs.y=b.y;bar.setBounds(b);persist();fold()}},
+ {label:'紧凑模式',type:'checkbox',checked:!!prefs.compact,click:item=>setCompact(item.checked)},
+ {label:'恢复默认位置',click:()=>{resetBarPosition();fold()}},
  {label:'立即刷新',click:refresh},
  {type:'separator'},
- {label:'启动与更新 · v'+version,click:()=>expand('updates')},
+ {label:'设置与更新 · v'+version,click:()=>expand('updates')},
  ...(updates.status().stage==='ready'?[{label:(mac?'打开更新镜像 ':'立即更新到 ')+updates.status().next,click:installNow}]:[]),
  {label:!mac&&prefs.auto!==false&&updates.status().stage==='ready'?'更新并退出':'退出看板',click:exitDashboard}]);
 }
