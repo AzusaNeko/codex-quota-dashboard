@@ -50,11 +50,15 @@ plutil -replace CFBundleShortVersionString -string "$version" "$plist"
 plutil -replace CFBundleVersion -string "$version" "$plist"
 plutil -lint "$plist"
 expected="$arch"; if [[ "$arch" == x64 ]]; then expected=x86_64; fi
-lipo -verify_arch "$expected" "$bin"
+lipo "$bin" -verify_arch "$expected"
 codesign --force --deep --sign - --timestamp=none "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 ln -s /Applications "$work/image/Applications"
-hdiutil create -volname 'Codex Quota' -fs HFS+ -srcfolder "$work/image" -format UDZO -ov "$dmg"
+for attempt in 1 2 3; do
+  if hdiutil create -volname 'Codex Quota' -fs HFS+ -srcfolder "$work/image" -format UDZO -ov "$dmg"; then break; fi
+  if [[ $attempt == 3 ]]; then exit 1; fi
+  sleep 5
+done
 hdiutil verify "$dmg"
 mount="$work/check"
 mkdir "$mount"
@@ -64,4 +68,19 @@ codesign --verify --deep --strict "$mount/Codex Quota.app"
 test -x "$mount/Codex Quota.app/Contents/MacOS/CodexQuota"
 test -f "$mount/Codex Quota.app/Contents/Resources/app/main.cjs"
 test -L "$mount/Applications"
+# Start the actual signed app from the mounted image, with the local synthetic session.
+export QUOTA_CACHE="$work/packaged-cache"
+"$mount/Codex Quota.app/Contents/MacOS/CodexQuota" > "$work/launch.log" 2>&1 &
+pid=$!
+for i in {1..40}; do
+  if ! kill -0 "$pid" 2>/dev/null; then cat "$work/launch.log";exit 1;fi
+  if compgen -G "$QUOTA_CACHE/*.json" >/dev/null; then break;fi
+  sleep 0.25
+done
+sleep 1
+kill -0 "$pid"
+kill -TERM "$pid"
+wait "$pid" || true
+if ! compgen -G "$QUOTA_CACHE/*.json" >/dev/null; then cat "$work/launch.log";exit 1;fi
+echo "PASS: mounted DMG ran and indexed the synthetic session on $arch"
 shasum -a 256 "$dmg"
