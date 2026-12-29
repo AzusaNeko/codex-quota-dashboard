@@ -50,6 +50,18 @@ function entry(e,now){
  const scope=/\bplus only\b|\bonly (?:for )?plus\b/i.test(quote)?'Plus':/\bpro only\b|\bonly (?:for )?pro\b/i.test(quote)?'Pro':'';
  return {id:e.id,t,stage,quote,origin,scope,...timing};
 }
+// A statement about "tomorrow" is quoted as written, never converted into
+// a calendar day or combined with a time from another post or a forecast.
+function wording(e){
+ if(e?.stage!=='planned'||!['公开转引','站点直读'].includes(e.origin))return '';
+ const text=e.quote.toLowerCase().replace(/[’]/g,"'").replace(/\s+/g,' ').trim()
+   .replace(/^(?:@\w+\s+)+/,'').replace(/(?:\s+https?:\/\/\S+)+$/,'').replace(/[.!]+$/,'').trim();
+ const action=/^(?:(?:we will|we'll) reset(?: (?:the |your |codex )?(?:usage |rate )?limits)?|(?:we are|we're) resetting)(?: again)?$/;
+ const clause=text.startsWith('tomorrow')?text.replace(/^tomorrow,? /,''):text.replace(/ tomorrow$/,'');
+ const definite=clause!==text&&action.test(clause);
+ const announcement=/^(?:(?:there will be|there's) (?:a|another) |another )?reset tomorrow$/;
+ return (definite||announcement.test(text))?'明天重置':'';
+}
 function parseFeed(raw,now=Date.now()){
  if(raw?.schemaVersion!==2||!Array.isArray(raw.events)||raw.events.length>250)throw Error('schema');
  const snapshot=Date.parse(raw.snapshotAt);
@@ -64,7 +76,7 @@ function parseFeed(raw,now=Date.now()){
  const next=Date.parse(raw.current?.nextResetAt);
  const evidence=Array.isArray(raw.forecast?.evidenceIds)?raw.forecast.evidenceIds:[];
  const active=events.find(e=>['planned','delayed','cancelled','completed'].includes(e.stage));
- if(active?.stage==='planned'&&next>now&&next-now<=48*hour&&evidence.includes(active.id)&&!active.target){
+ if(active?.stage==='planned'&&next>now&&next-now<=48*hour&&evidence.includes(active.id)&&!active.target&&!wording(active)){
    active.target=next;active.when='预计';
  }
  const expires=Date.parse(raw.forecast?.expiresAt);
@@ -75,10 +87,19 @@ function parseFeed(raw,now=Date.now()){
 }
 function view(feed,now=Date.now(),status='ok'){
  const stale=!feed||feed.stale||now-feed.snapshot>15*minute||feed.snapshot>now+2*minute||status!=='ok';
- const events=(feed?.events||[]).map((e,i,all)=>({...e,expired:!!e.target&&e.target<=now,
-   superseded:e.stage==='planned'&&all.slice(0,i).some(a=>['planned','delayed','cancelled','completed'].includes(a.stage)&&(!a.scope||a.scope===e.scope))}));
+ const events=(feed?.events||[]).map((e,i,all)=>{
+   const text=wording(e),item={...e};
+   // The v1 disk cache may already have merged a third-party time into this post.
+   if(text){delete item.target;delete item.when;item.wording=text}
+   item.expired=text?now-e.t>=24*hour:!!e.target&&e.target<=now;
+   item.superseded=e.stage==='planned'&&all.slice(0,i).some(a=>['planned','delayed','cancelled','completed','expired'].includes(a.stage)&&(!a.scope||a.scope===e.scope));
+   return item;
+ });
  const active=stale||feed.expires&&feed.expires<=now?null:events.find(e=>e.id===feed.current&&!e.superseded&&e.target>now&&e.stage==='planned')||null;
- return {status:status==='ok'&&stale?'stale':status,snapshot:feed?.snapshot||0,checked:feed?.checked||0,events,active};
+ const latest=events.find(e=>['planned','delayed','cancelled','completed','expired'].includes(e.stage));
+ const statement=!stale&&!active&&latest?.wording&&!latest.expired&&!latest.superseded&&latest.t<=now
+   ?{id:latest.id,t:latest.t,text:latest.wording}:null;
+ return {status:status==='ok'&&stale?'stale':status,snapshot:feed?.snapshot||0,checked:feed?.checked||0,events,active,statement};
 }
 function publicNotices(state,seen,now,initial=false){
  if(state.status!=='ok')return [];
@@ -89,7 +110,7 @@ function publicNotices(state,seen,now,initial=false){
      seen[key]=now;
      if(!initial&&e.t>now-60*minute&&!e.expired&&!e.superseded&&['planned','completed','delayed','cancelled','credit'].includes(e.stage)&&
        (e.stage!=='planned'||e.id===state.active?.id||!e.target&&e.id===state.events.find(a=>['planned','delayed','cancelled','completed'].includes(a.stage))?.id)){
-       messages.push('Tibo.watch · '+stages[e.stage]+(e.target?'，'+e.when+' '+stamp(e.target).slice(5)+'（北京时间）':'，请查看原帖')+'。请以个人额度为准。');
+       messages.push('Tibo.watch · '+(e.wording?'原话「'+e.wording+'」':stages[e.stage])+(e.target?'，'+e.when+' '+stamp(e.target).slice(5)+'（北京时间）':'，请查看原帖')+'。请以个人额度为准。');
      }
    }
  }
@@ -104,6 +125,13 @@ function publicNotices(state,seen,now,initial=false){
  for(const k of Object.keys(seen))if(now-seen[k]>124*24*hour)delete seen[k];
  return messages.slice(0,1);
 }
+function signalCell(state,now=Date.now()){
+ if(!state||state.status==='disabled')return null;
+ const active=state.active;
+ if(state.status==='ok'&&active?.target>now)return ['Tibo · '+active.when,stamp(active.target).slice(5).replace('-','/')];
+ if(state.status==='ok'&&state.statement)return ['Tibo · 原话',state.statement.text];
+ return ['Tibo · 临时预告',state.status==='loading'?'正在同步':state.status!=='ok'?'暂不可用':'暂无明确时间'];
+}
 function resetObserved(previous,next){
  return !!(previous&&previous[1]===next[1]&&previous[3]===next[3]&&previous[2]==='@official'&&next[2]==='@official'&&
    next[4]-previous[4]>120&&next[5]<previous[5]&&next[0]>previous[0]&&next[0]-previous[0]<=24*hour);
@@ -115,4 +143,4 @@ async function getFeed(fetcher,signal){
  for await(const x of res.body){if((size+=x.length)>1024*1024)throw Error('size');parts.push(x)}
  return parseFeed(JSON.parse(Buffer.concat(parts).toString('utf8')));
 }
-module.exports={parseFeed,view,interpret,publicNotices,resetObserved,getFeed,endpoint,stages,stamp};
+module.exports={parseFeed,view,interpret,signalCell,publicNotices,resetObserved,getFeed,endpoint,stages,stamp};

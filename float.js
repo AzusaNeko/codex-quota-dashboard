@@ -20,14 +20,14 @@ strip.oncontextmenu=e=>{e.preventDefault();bridge.action('menu')};
 $('minimize').onclick=()=>bridge.action('minimize');
 $('open').onclick=()=>bridge.action('show');$('date').onclick=()=>bridge.action('calendar');
 $('signal').onclick=()=>bridge.action('signals');
-bridge.update(({r,plan,fx,error,signal})=>{
+bridge.update(({r,plan,fx,error,signal,cells})=>{
  $('signal').hidden=!signal;strip.classList.toggle('withFeed',!!signal);
  if(signal){
    const a=signal.active?.target>Date.now()?signal.active:null;
    $('signal').classList.toggle('planned',!!a);
-   $('signalLabel').textContent=a?'Tibo · '+a.when:'Tibo · 临时预告';
-   $('signalText').textContent=a?new Date(a.target+28800000).toISOString().slice(5,16).replace('-','/').replace('T',' '):
-     signal.status==='loading'?'正在同步':signal.status!=='ok'?'暂不可用':'暂无明确时间';
+   // Use the same wording as the native Windows strip.
+   $('signalLabel').textContent=cells[5][0];
+   $('signalText').textContent=cells[5][1];
  }
  if(!r){$('left').textContent=error?'读取失败':'暂无记录';return}
  const expired=r.end<=Date.now(),stale=Date.now()-r.last>3600000;

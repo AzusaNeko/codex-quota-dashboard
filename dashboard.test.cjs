@@ -501,3 +501,79 @@ test('Dashboard charts and desktop controls do not depend on inline style attrib
    assert.equal(inline?.length||0,0,name+': use stylesheet classes or individual DOM style properties under the desktop CSP');
  }
 });
+test('A plain tomorrow announcement stays a quote, independent of forecast evidence',()=>{
+ const p=post(10,{quote:'@example We will reset again tomorrow',textType:'relayed-quote'});
+ const raw={...payload([p]),forecast:{level:'medium',evidenceIds:['x:200000009']}};
+ const f=parseFeed(raw,nowSignal),v=view(f,nowSignal);
+ assert.equal(f.current,null);
+ assert.equal(v.active,null);
+ assert.equal(v.statement?.id,p.id);
+ assert.equal(v.statement?.text,'明天重置');
+ assert.equal(v.events[0].target,undefined);
+ assert.equal(v.events[0].when,undefined);
+ assert.deepEqual(v.statement,view(JSON.parse(JSON.stringify(f)),nowSignal).statement);
+ const seen={};
+ const messages=publicNotices(v,seen,nowSignal);
+ assert.equal(messages.length,1);assert.match(messages[0],/明天重置/);
+ assert.deepEqual(publicNotices(v,seen,nowSignal+3600000),[]);
+ // A third party forecast must not turn this statement into a time or reminder.
+ raw.current={nextResetAt:new Date(nowSignal+3600000).toISOString()};
+ raw.forecast.evidenceIds=[p.id];
+ const projected=view(parseFeed(raw,nowSignal),nowSignal);
+ assert.equal(projected.active,null);assert.equal(projected.events[0].target,undefined);
+ assert.equal(projected.statement?.text,'明天重置');
+ assert.equal(publicNotices(projected,{},nowSignal,true).length,0);
+});
+test('Wording-only notices expire, suppress stale snapshots and yield to later updates',()=>{
+ const p=post(11,{quote:"We'll reset tomorrow!"});
+ const f=parseFeed(payload([p]),nowSignal);
+ assert.equal(view(f,nowSignal).statement?.text,'明天重置');
+ for(const status of ['offline','loading','disabled','stale'])assert.equal(view(f,nowSignal,status).statement,null);
+ assert.equal(view({...f,stale:true},nowSignal).statement,null);
+ assert.equal(view(f,nowSignal+16*60000).statement,null);
+ const later=nowSignal+86400000;
+ assert.equal(view({...f,snapshot:later},later).statement,null);
+ for(const stage of ['cancelled','completed','delayed','expired']){
+   const newer=post(12,{stage,quote:'Update',publishedAt:new Date(nowSignal).toISOString()});
+   assert.equal(view(parseFeed(payload([p,newer]),nowSignal),nowSignal).statement,null);
+ }
+ const next=post(13,{quote:'Reset in 2 hours',publishedAt:new Date(nowSignal).toISOString()});
+ const updated=view(parseFeed(payload([p,next]),nowSignal),nowSignal);
+ assert.equal(updated.statement,null);assert.equal(updated.active.id,next.id);
+ const note={...next,stage:'note',quote:'Unrelated news'};
+ assert.equal(view(parseFeed(payload([p,note]),nowSignal),nowSignal).statement?.id,p.id);
+});
+test('Do not misquote uncertainty, questions, summaries, cards or precise instructions',()=>{
+ for(const extra of [
+   {quote:'We will reset again tomorrow?'},{quote:'Maybe we will reset tomorrow'},
+   {quote:'We will not reset tomorrow'},{quote:'No reset tomorrow'},
+   {quote:'We will reset tomorrow if possible'},{quote:'We will reset tomorrow at 4pm PST'},
+   {quote:'We will reset tomorrow',stage:'hint'},{quote:'We will reset tomorrow',stage:'credit'},
+   {quote:'We will reset tomorrow',textType:'public-summary'},
+   {quote:'Banked reset tomorrow'},{quote:'See you tomorrow for good news'}
+ ]){
+   const v=view(parseFeed(payload([post(14,extra)]),nowSignal),nowSignal);
+   assert.equal(v.statement,null,JSON.stringify(extra));
+ }
+ const timed=view(parseFeed(payload([post(15)]),nowSignal),nowSignal);
+ assert.equal(timed.active.target,Date.parse('2026-12-28T00:00Z'));
+ assert.equal(timed.statement,null);
+});
+test('Widget shows a quote without carrying over an old predicted hour or personal date',()=>{
+ const {signalCell}=require('./signals.cjs');
+ const p=post(18,{quote:'Tomorrow, we will reset again.'});
+ const f=parseFeed(payload([p]),nowSignal);
+ const old=JSON.parse(JSON.stringify(f));
+ old.current=p.id;
+ Object.assign(old.events[0],{target:nowSignal+3600000,when:'预计'});
+ const state=view(old,nowSignal);
+ assert.equal(state.active,null);
+ assert.equal(state.events[0].target,undefined);
+ assert.deepEqual(signalCell(state,nowSignal),['Tibo · 原话','明天重置']);
+ assert.deepEqual(signalCell(view(f,nowSignal,'offline'),nowSignal),['Tibo · 临时预告','暂不可用']);
+ assert.equal(signalCell(view(null,nowSignal,'disabled'),nowSignal),null);
+ const precise=view(parseFeed(payload([post(20)]),nowSignal),nowSignal);
+ assert.deepEqual(signalCell(precise,nowSignal),['Tibo · 最晚','12/28 08:00']);
+ const hint=view(parseFeed(payload([post(21,{stage:'hint',quote:'Reset tomorrow?'})]),nowSignal),nowSignal);
+ assert.deepEqual(signalCell(hint,nowSignal),['Tibo · 临时预告','暂无明确时间']);
+});

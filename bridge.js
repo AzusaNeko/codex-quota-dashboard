@@ -46,6 +46,14 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
    await log('overview ready');
    click('compareModel');expect(document.getElementById('modelCompare').open,'compare');click('cmpClose');
    click('calendar');expect(document.querySelector('.calday'),'calendar');click('close');openCalendar(true);expect(document.querySelector('.nextreset'),'forecast');click('close');await log('calendar and comparison');
+   const priorFeed=publicFeed,personalEnd=list()[0].end;
+   const post={id:'x:200000017',stage:'planned',t:Date.now(),quote:'We will reset again tomorrow',wording:'明天重置',origin:'公开转引'};
+   receiveSignals({status:'ok',snapshot:Date.now(),events:[post],active:null,statement:{id:post.id,t:post.t,text:post.wording}});
+   expect(document.querySelector('.signalSummary').textContent==='明天重置'&&!countdown(),'untimed strip');
+   click('openSignals');
+   expect(document.querySelector('#tiboInfo h3').textContent==='明天重置'&&document.querySelector('.quote').textContent===post.quote,'untimed details');
+   expect(!upcoming()&&list()[0].end===personalEnd&&Object.keys(signalCalendar()).join()===isoDay(post.t),'no inferred reset');
+   click('close');receiveSignals(priorFeed);await log('quote displayed without inferred reset or countdown');
    click('options');await wait(()=>document.getElementById('compactOption'));
    click('compactOption');await wait(()=>optionsState?.compact);click('compactOption');await wait(()=>!optionsState.compact);click('close');
    await log('compact mode');click('projectTab');document.querySelector('.pName').click();document.querySelector('.pRank').click();
