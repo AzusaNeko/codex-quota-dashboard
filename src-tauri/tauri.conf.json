@@ -1,6 +1,6 @@
 {
   "productName": "Codex 额度看板",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "identifier": "io.github.azusaneko.codexquota",
   "build": {
     "frontendDist": "../dist/web"

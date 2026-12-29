@@ -611,7 +611,15 @@ async fn ui(window: tauri::WebviewWindow, op: String, args: Vec<Value>) -> Resul
     }
     return tauri::async_runtime::spawn_blocking(move||request(&a,&op,values)).await.map_err(|e|e.to_string())?;
   }
-  "test" if a.state::<State>().smoke=>{log_test(&a,&name);if name=="REOPEN"{
+  "test" if a.state::<State>().smoke=>{
+    #[cfg(windows)]
+    if !widget::is_borderless(&a) {
+      log_test(&a, "FAIL native frame on floating strip");
+      a.exit(2);
+      return Ok(Value::Null);
+    }
+    log_test(&a,&name);
+    if name=="REOPEN"{
     fold(&a,false);
     thread::spawn(move||{
       thread::sleep(Duration::from_secs(12));
@@ -706,6 +714,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .shadow(false)
         .skip_taskbar(true)
         .resizable(false)
+        .minimizable(false)
+        .maximizable(false)
         .build()?;
     #[cfg(target_os = "macos")]
     let bar = {

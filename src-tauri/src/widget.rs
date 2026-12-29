@@ -45,6 +45,61 @@ fn rect(l: i32, t: i32, r: i32, b: i32) -> RECT {
         bottom: b,
     }
 }
+
+// Tao keeps WS_CAPTION even for undecorated top-level windows. A Windows
+// activation or theme redraw can then paint a title over our client pixels.
+// Apply this policy only to the strip, including later Tao style rewrites.
+fn strip_style(index: i32, style: u32) -> u32 {
+    match index {
+        GWL_STYLE => (style & !WS_OVERLAPPEDWINDOW) | WS_POPUP,
+        GWL_EXSTYLE => {
+            style & !(WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_DLGMODALFRAME)
+        }
+        _ => style,
+    }
+}
+
+unsafe fn remove_native_frame(h: HWND) -> std::io::Result<()> {
+    for index in [GWL_STYLE, GWL_EXSTYLE] {
+        let old = GetWindowLongW(h, index) as u32;
+        let new = strip_style(index, old);
+        if new != old {
+            SetLastError(ERROR_SUCCESS);
+            if SetWindowLongW(h, index, new as i32) == 0 && GetLastError() != ERROR_SUCCESS {
+                return Err(std::io::Error::last_os_error());
+            }
+        }
+    }
+    if SetWindowPos(
+        h,
+        null_mut(),
+        0,
+        0,
+        0,
+        0,
+        SWP_FRAMECHANGED
+            | SWP_NOSIZE
+            | SWP_NOMOVE
+            | SWP_NOZORDER
+            | SWP_NOOWNERZORDER
+            | SWP_NOACTIVATE,
+    ) == 0
+    {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+pub fn is_borderless(app: &AppHandle) -> bool {
+    let Some(handle) = app.get_window("bar").and_then(|bar| bar.hwnd().ok()) else {
+        return false;
+    };
+    [GWL_STYLE, GWL_EXSTYLE].into_iter().all(|index| {
+        let style = unsafe { GetWindowLongW(handle.0, index) } as u32;
+        style == strip_style(index, style)
+    })
+}
+
 pub fn install(app: &AppHandle, bar: &tauri::Window) -> std::io::Result<()> {
     let _ = APP.set(app.clone());
     let h = bar.hwnd().map_err(std::io::Error::other)?.0;
@@ -53,6 +108,7 @@ pub fn install(app: &AppHandle, bar: &tauri::Window) -> std::io::Result<()> {
         if SetWindowSubclass(h, Some(proc), 1, 0) == 0 {
             return Err(std::io::Error::last_os_error());
         }
+        remove_native_frame(h)?;
     }
     Ok(())
 }
@@ -352,6 +408,21 @@ unsafe extern "system" fn proc(
         return DefSubclassProc(h, msg, wp, lp);
     };
     match msg {
+        WM_STYLECHANGING if lp != 0 && matches!(wp as i32, GWL_STYLE | GWL_EXSTYLE) => {
+            let change = &mut *(lp as *mut STYLESTRUCT);
+            change.styleNew = strip_style(wp as i32, change.styleNew);
+            return 0;
+        }
+        // A forced theme refresh can call DefWindowProcW(WM_NCACTIVATE)
+        // directly, bypassing this subclass. It requests the title while
+        // drawing. Queue a client repaint after that draw, without hiding
+        // the accessible title or adding a polling timer.
+        WM_GETTEXT if IsWindowVisible(h) != 0 => {
+            InvalidateRect(h, null(), 0);
+        }
+        WM_NCCALCSIZE | WM_NCPAINT => return 0,
+        // Keep Tao's activation handling without repainting non-client pixels.
+        WM_NCACTIVATE => return DefSubclassProc(h, msg, wp, -1),
         // The strip is a custom, borderless HWND. Letting both Tao and the app
         // rescale it here can recursively double/halve the bounds at a seam.
         // Re-evaluate system changes only after the move notifications settle.
@@ -517,4 +588,32 @@ unsafe extern "system" fn proc(
         _ => {}
     }
     DefSubclassProc(h, msg, wp, lp)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_title_and_controls_cannot_return_on_a_style_rewrite() {
+        let other = WS_VISIBLE | WS_CLIPSIBLINGS;
+        let expected = WS_POPUP | other;
+        assert_eq!(strip_style(GWL_STYLE, 0x14cb0000), expected);
+        assert_eq!(
+            strip_style(GWL_STYLE, expected | WS_OVERLAPPEDWINDOW),
+            expected
+        );
+        assert_eq!(strip_style(GWL_STYLE, WS_OVERLAPPEDWINDOW), WS_POPUP);
+    }
+
+    #[test]
+    fn frame_removal_preserves_pin_and_focus_behavior() {
+        for pin in [0, WS_EX_TOPMOST] {
+            let keep = WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | pin;
+            let frame =
+                WS_EX_WINDOWEDGE | WS_EX_DLGMODALFRAME | WS_EX_STATICEDGE | WS_EX_CLIENTEDGE;
+            assert_eq!(strip_style(GWL_EXSTYLE, keep | frame), keep);
+            assert_eq!(strip_style(GWL_EXSTYLE, keep), keep);
+        }
+    }
 }

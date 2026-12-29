@@ -61,6 +61,12 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
    expect(!upcoming()&&list()[0].end===personalEnd&&Object.keys(signalCalendar()).join()===isoDay(post.t),'no inferred reset');
    click('close');receiveSignals(priorFeed);await log('quote displayed without inferred reset or countdown');
    click('options');await optionsReady;
+   const pin=document.getElementById('pinOption');
+   expect(pin&&optionsState?.pinned===true&&pin.checked,'initial pin state');
+   click('pinOption');await wait(()=>optionsState?.pinned===false&&!pin.checked);
+   await log('strip unpinned');
+   click('pinOption');await wait(()=>optionsState?.pinned===true&&pin.checked);
+   await log('strip pinned again');
    const compact=document.getElementById('compactOption');
    expect(compact&&optionsState?.compact===false&&!compact.checked,'initial compact state');
    click('compactOption');await wait(()=>optionsState?.compact===true&&compact.checked);

@@ -99,8 +99,8 @@ jobs:
           ./prepare-build.ps1
           $exe = "$PWD/dist/CodexQuota-$env:VERSION-win-x64.exe"
           ./build-desktop.ps1 -Stage "$PWD/dist/runtime" -Output $exe
-          cargo test --locked --release --manifest-path src-tauri/Cargo.toml placement::tests
-          if ($LASTEXITCODE) {throw 'Multi-monitor placement tests failed'}
+          cargo test --locked --release --manifest-path src-tauri/Cargo.toml
+          if ($LASTEXITCODE) {throw 'Windows strip style or multi-monitor placement tests failed'}
           $test = Start-Process -FilePath $exe -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
           if ($test.ExitCode) {throw 'Installer smoke test failed'}
           $ui = "$env:LOCALAPPDATA/Programs/CodexQuota/resources/app"
