@@ -9,12 +9,12 @@ function moveMonth(s,delta){
 function openCalendar(focusNext=false){
  if(!list().length){wantCalendar=focusNext;if(!data)return}
  const r=list()[0],today=isoDay(Date.now());
- calDay=focusNext&&r&&active(r)?isoDay(r.end):today;calMonth=calDay.slice(0,7);
+ calDay=focusNext&&r&&active(r)&&!r.rollingZero?.pending?isoDay(r.end):today;calMonth=calDay.slice(0,7);
  calendarOpen=true;paintCalendar();
 }
 function paintCalendar(){
  const today=isoDay(Date.now()),a=list(),live=a.find(active);
- const forecast=live?isoDay(live.end):'';
+ const forecast=live&&!live.rollingZero?.pending?isoDay(live.end):'';
  const marks=Object.groupBy(a,r=>isoDay(r.start));
  const notices=signalCalendar();
  const [year,month]=calMonth.split('-').map(Number);
@@ -33,7 +33,7 @@ function paintCalendar(){
  html+='<div class="calday">'+calDay.replaceAll('-',' / ')+(calDay===today?'　今天':'')+'</div>';
  if(calDay===forecast)html+='<div class="between calitem">'+tag(live)+'<span>预计 '+stamp(live.end).slice(11,16)+' 重置</span><span class="muted">如提前重置将自动更新</span></div>';
  for(const item of marks[calDay]||[]){
-  html+='<div class="between calitem">'+tag(item)+'<span>'+stamp(item.start).slice(11,16)+' 重置</span><span>已用 '+item.pc+'%'+(item.closed?' · 余 '+item.left+'%':'')+'</span><span>'+tok(item.tally.n)+' Token</span><span class="'+(item.span<5||gapWarning(item)?'warn':'info')+'">'+(item.est?'满周约 '+tok(item.est.n)+' · ':'')+quality(item)+'</span><button class="link" data-detail="'+item.id+'">明细 '+icon('arrow')+'</button></div>';
+  html+='<div class="between calitem">'+tag(item)+'<span>'+stamp(item.start).slice(11,16)+(item.rollingZero?' 首见归零':' 重置')+'</span><span>已用 '+item.pc+'%'+(item.closed?' · 余 '+item.left+'%':'')+'</span><span>'+tok(item.tally.n)+' Token</span><span class="'+(item.span<5||gapWarning(item)?'warn':'info')+'">'+(item.est?'满周约 '+tok(item.est.n)+' · ':'')+quality(item)+'</span><button class="link" data-detail="'+item.id+'">明细 '+icon('arrow')+'</button></div>';
  }
  if(notices[calDay])html+=signalDay(notices[calDay]);
  if(!marks[calDay]&&calDay!==forecast&&!notices[calDay])html+='<p class="calempty">这一天没有记录到重置。</p>';

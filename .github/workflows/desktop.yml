@@ -5,6 +5,10 @@ on:
     tags: ['v*']
   workflow_dispatch:
     inputs:
+      include_mac:
+        description: Include both Mac architectures in this release after Windows has been validated
+        type: boolean
+        default: false
       cross_arm:
         description: Build Apple Silicon on Intel if Apple runners are unavailable
         type: boolean
@@ -21,6 +25,8 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       build: ${{ steps.version.outputs.build }}
+      matrix: ${{ steps.version.outputs.matrix }}
+      with_mac: ${{ steps.version.outputs.with_mac }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -34,6 +40,14 @@ jobs:
           set -euo pipefail
           git merge-base --is-ancestor HEAD origin/main
           version=$(node -p 'require("./package.json").version')
+          # Normal pushes ship Windows only. Mac runners require explicit dispatch.
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.include_mac }}" == "true" ]]; then
+            echo 'matrix={"include":[{"target":"win-x64","os":"windows-2025","arch":"x64","ext":"exe"},{"target":"mac-arm64","os":"macos-26","arch":"arm64","ext":"dmg"},{"target":"mac-x64","os":"macos-26-intel","arch":"x64","ext":"dmg"}]}' >> "$GITHUB_OUTPUT"
+            echo 'with_mac=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'matrix={"include":[{"target":"win-x64","os":"windows-2025","arch":"x64","ext":"exe"}]}' >> "$GITHUB_OUTPUT"
+            echo 'with_mac=false' >> "$GITHUB_OUTPUT"
+          fi
           [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then [[ "$GITHUB_REF_NAME" == "v$version" ]]; fi
           if git rev-parse --verify --quiet "refs/tags/v$version" >/dev/null; then
@@ -59,11 +73,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - {target: win-x64, os: windows-2025, arch: x64, ext: exe}
-          - {target: mac-arm64, os: macos-26, arch: arm64, ext: dmg}
-          - {target: mac-x64, os: macos-26-intel, arch: x64, ext: dmg}
+      matrix: ${{ fromJSON(needs.version.outputs.matrix) }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -118,6 +128,7 @@ jobs:
     permissions:
       contents: write
     env:
+      WITH_MAC: ${{ needs.version.outputs.with_mac }}
       VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -131,7 +142,13 @@ jobs:
       - name: Sign platform-specific manifests
         env:
           RELEASE_KEY: ${{ secrets.CODEX_QUOTA_RELEASE_KEY }}
-        run: node sign-ci.cjs dist
+        shell: bash
+        run: |
+          if [[ "$WITH_MAC" == "true" ]]; then
+            node sign-ci.cjs dist
+          else
+            node sign-ci.cjs dist --windows-only
+          fi
       - name: Stage all installers before publishing
         env:
           GH_TOKEN: ${{ github.token }}
@@ -143,18 +160,35 @@ jobs:
             gh release download v1.4.0 --pattern update.json -D dist
             node sign-ci.cjs --check-bridge dist/update.json
           fi
+          platform=Windows
+          if [[ "$WITH_MAC" == "true" ]]; then
+            platform="Windows & macOS"
+          else
+            # Keep existing clients pointed to the previous Mac release.
+            # Copy its signed pointers unchanged; never sign or upload a new DMG.
+            gh release download --pattern 'update-mac-*.json' -D dist
+            test -f dist/update-mac-arm64.json && test -f dist/update-mac-x64.json
+          fi
           cd dist
-          sha256sum *.exe *.dmg > SHA256SUMS.txt
+          shopt -s nullglob
+          installers=(*.exe)
+          if [[ "$WITH_MAC" == "true" ]]; then
+            installers+=(*.dmg)
+            [[ ${#installers[@]} -eq 3 ]]
+          else
+            [[ ${#installers[@]} -eq 1 ]]
+          fi
+          sha256sum "${installers[@]}" > SHA256SUMS.txt
           if ! gh release view "$tag" --json isDraft --jq .isDraft > "$RUNNER_TEMP/check-draft"; then
-            gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Codex 额度看板 $VERSION · Windows & macOS" --notes-file ../RELEASE.md
+            gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Codex 额度看板 $VERSION · $platform" --notes-file ../RELEASE.md
           else
             [[ "$(cat "$RUNNER_TEMP/check-draft")" == true ]]
             [[ "$(gh release view "$tag" --json targetCommitish --jq .targetCommitish)" == "$GITHUB_SHA" ]]
           fi
-          gh release upload "$tag" ./*.exe ./*.dmg ./*.json SHA256SUMS.txt --clobber
+          gh release upload "$tag" "${installers[@]}" ./*.json SHA256SUMS.txt --clobber
           rid=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[]|select(.tag_name==\"$tag\" and .draft==true)|.id")
           gh api "repos/$GITHUB_REPOSITORY/releases/$rid" > "$RUNNER_TEMP/assets.json"
-          for file in *.exe *.dmg *.json SHA256SUMS.txt; do
+          for file in "${installers[@]}" *.json SHA256SUMS.txt; do
             local_hash=$(sha256sum "$file" | cut -d' ' -f1)
             jq -e --arg n "$file" --arg h "sha256:$local_hash" '.assets[] | select(.name==$n and .digest==$h and .state=="uploaded")' "$RUNNER_TEMP/assets.json" >/dev/null
           done

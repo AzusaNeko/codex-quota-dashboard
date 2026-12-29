@@ -16,8 +16,11 @@ function cost(model,tokens){
  return {n:i+o,i:i-c,c,o,requests:1,long:+long,unknown:p?0:i+o,write:u*.25,
    usd:p?u+(c*p[1]*(long?2:1)+o*p[2]*(long?1.5:1))/1e6:0};
 }
-function period(events,now=Date.now()){
- const first=events[0],last=events.at(-1),end=events.map(x=>x[4]).sort((a,b)=>a-b)[Math.floor(events.length/2)]*1000;
+function period(events,now=Date.now(),rolling=0){
+ const first=events[0],last=events.at(-1);
+ // A minute-by-minute sliding forecast must not outweigh the later fixed boundary.
+ const fixed=rolling?events.slice(rolling):events;
+ const end=fixed.length?fixed.map(x=>x[4]).sort((a,b)=>a-b)[Math.floor(fixed.length/2)]*1000:last[4]*1000;
  const official=events.findLast(x=>x[2]==='@official');
  const prefer=official&&now-official[0]<120000&&last[0]<=official[0]+120000;
  const reading=prefer?official:last;
@@ -69,8 +72,10 @@ function period(events,now=Date.now()){
    if(u&&m!=='codex-auto-review')accumulate(m,cost(m,u));
  }
  const est=span>0?{level:span<5?'低':span<20?'中等':'较高',n:sample.n*100/span,usd:sample.unknown?null:sample.usd*100/span,write:sample.write*100/span}:null;
- const exactEnd=prefer?official[4]*1000:end;
- return {id:String(end),plan,start:exactEnd-week,end:exactEnd,first:first[0],last:last[0],from:first[5],pc:reading[5],source:reading[2]==='@official'?'official':'local',...info,
+ const exactEnd=prefer&&(!rolling||fixed.includes(official))?official[4]*1000:end;
+ const rollingZero=rolling?{count:rolling,last:events[rolling-1][0],pending:fixed.length===0}:null;
+ const start=rolling?first[0]:exactEnd-week;
+ return {id:String(fixed.length?end:start+week),plan,start,end:exactEnd,rollingZero,first:first[0],last:last[0],from:first[5],pc:reading[5],source:reading[2]==='@official'?'official':'local',...info,
    tally,review,span,gaps,missed,reversals,est,sample,timeline,isolatedModels:[...isolatedModels],mixed,models:[...models],days:[...days]};
 }
 const teamPlan=p=>['team','business','enterprise'].includes(p);
@@ -126,7 +131,31 @@ function reconcile(rows){
  return mapping;
 }
 function groupRows(rows,meta,mapping,projectUsage){
- const seen=new Set(),known=new Map();let duplicates=0,unplaced=0;
+ const seen=new Set(),known=new Map(),pending=new Map();let duplicates=0,unplaced=0;
+ // While a fresh allowance is unused, successive official 0% polls can each
+ // advertise exactly seven days from the poll. Keep all raw points for the
+ // curve but wait for the first fixed boundary before grouping the run.
+ const continuous=(a,b)=>a[3]===b[3]&&b[0]-a[0]<=15*60000;
+ function append(e,end=e[4],rolling=false){
+   const ac=e[1],kind=kindOf(e[3]);
+   if(!known.has(ac))known.set(ac,[]);
+   const buckets=known.get(ac);
+   let b=buckets.findLast(x=>Math.abs(x.end-end)<=120&&
+     (x.kind===kind||kind==='unknown'||x.kind==='unknown'));
+   if(!b){b={kind,end,rows:[],rolling:0};buckets.push(b)}
+   if(b.kind==='unknown')b.kind=kind;
+   if(rolling&&b.rolling===b.rows.length)b.rolling++;
+   b.rows.push(e);
+ }
+ function flush(ac,next){
+   const run=pending.get(ac);
+   if(!run)return;
+   pending.delete(ac);
+   const last=run.at(-1);
+   if(last[4]-run[0][4]<30){for(const row of run)append(row);return}
+   const joins=next&&continuous(last,next)&&next[4]>=last[4]-120&&next[4]*1000<=next[0]+week+120000;
+   for(const row of run)append(row,joins?next[4]:last[4],true);
+ }
  for(const event of rows){
    // Most rows are read-only. Copy only remapped or duplicate entries.
    let e=event;
@@ -141,23 +170,24 @@ function groupRows(rows,meta,mapping,projectUsage){
      // Long-context rates apply to the individual request, never the day's sum.
      projectUsage.record(e[0],key,inferred,e[2],cost(e[2],e[6]));
    }
-   if(!e[4]||e[5]===null){if(e[6])unplaced++;continue}
-   if(!known.has(ac))known.set(ac,[]);
-   const buckets=known.get(ac);
-   const kind=kindOf(e[3]);
-   let b=buckets.findLast(x=>Math.abs(x.rows[0][4]-e[4])<=120&&
-     (x.kind===kind||kind==='unknown'||x.kind==='unknown'));
-   if(!b){b={kind,rows:[]};buckets.push(b)}
-   if(b.kind==='unknown')b.kind=kind;
-   b.rows.push(e);
+   if(!e[4]||e[5]===null){if(e[6]){unplaced++;flush(ac)}continue}
+   if(e[2]==='@official'&&e[5]===0&&!e[6]&&Math.abs(e[4]*1000-week-e[0])<=10000){
+     const run=pending.get(ac);
+     if(run&&(!continuous(run.at(-1),e)||e[0]>=run[0][4]*1000))flush(ac);
+     if(!pending.has(ac))pending.set(ac,[]);
+     pending.get(ac).push(e);
+   }else{
+     flush(ac,e);append(e);
+   }
  }
+ for(const ac of pending.keys())flush(ac);
  seen.clear();
  const accounts=[];
  for(const [key,list] of known){
    const groups=Object.groupBy(list,b=>b.kind);
    for(const [kind,buckets] of Object.entries(groups)){
      const periods=buckets.map(b=>{
-       const r=period(b.rows,meta.updated||Date.now());
+       const r=period(b.rows,meta.updated||Date.now(),b.rolling);
        r.owner=ownerOf(key,kind);
        r.category=kind;
        if(r.end>(meta.updated||Date.now())){

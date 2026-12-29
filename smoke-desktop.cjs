@@ -22,6 +22,13 @@ db.prepare("INSERT INTO threads VALUES(?,'/tmp/demo','p')").run(id);
 db.close();
 fs.writeFileSync(path.join(root,'sessions','rollout-'+id+'.jsonl'),data.map(e=>JSON.stringify({timestamp:new Date().toISOString(),...e})).join('\n'));
 
+// Recreate the same-account, 0%-used rolling week seen before first use.
+const account=require('node:crypto').createHash('sha256').update('demo').digest('hex').slice(0,20);
+const idle=Array.from({length:5},(_,i)=>{
+ const time=Date.now()-(28-i*3)*60000;
+ return [time,account,'@official','pro',Math.floor(time/1000)+604800,0,null];
+});
+fs.writeFileSync(path.join(dir,'official-usage-v1.jsonl'),idle.map(e=>JSON.stringify(e)).join('\n')+'\n');
 const bin=process.argv[2];assert(bin&&path.isAbsolute(bin));
 const proc=spawn(bin,['--self-test'],{env:{...process.env,QUOTA_TEST_DIR:dir,QUOTA_OFFLINE:'1',QUOTA_CACHE:path.join(dir,'cache'),CODEX_HOME:root},windowsHide:true,stdio:'inherit'});
 const timer=setTimeout(()=>proc.kill(),90000);

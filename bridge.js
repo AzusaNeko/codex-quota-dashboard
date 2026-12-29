@@ -43,6 +43,12 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
    expect(mini&&Math.abs(mini.getBoundingClientRect().width/mini.parentElement.getBoundingClientRect().width-.05)<.015,'weekly progress width');
    const bar=document.querySelector('.bar .column');
    expect(bar&&bar.offsetHeight>3,'period chart height');
+   expect(list().length===2&&document.querySelectorAll('#rows tr').length===2,'one real reset per window');
+   expect(list()[0].rollingZero?.count===5&&!list()[0].rollingZero?.pending,'rolling zeros merged');
+   document.querySelector('#rows [aria-label$="明细"]').click();
+   expect(document.getElementById('content').innerText.includes('首次观测归零'),'observed reset details');
+   click('close');
+   await log('rolling zero snapshots merged, reset history and detail verified');
    await log('overview ready');
    click('compareModel');expect(document.getElementById('modelCompare').open,'compare');click('cmpClose');
    click('calendar');expect(document.querySelector('.calday'),'calendar');click('close');openCalendar(true);expect(document.querySelector('.nextreset'),'forecast');click('close');await log('calendar and comparison');

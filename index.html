@@ -141,7 +141,7 @@ function render(){
  const opts=[...new Set(list().map(r=>r.plan))];
  if(!opts.includes(filter))filter='all';
  $('body').innerHTML=`${notice?'<div class="notice">'+notice+'</div>':''}${list().some(x=>x.inferred)?'<div class="mergeNote">此团队含跨会话推断合并的周期。可在「管理账号分组」中还原查看。</div>':''}<section class="summary">
- <div class="panel hero"><div class="ring"><svg viewBox="0 0 116 116"><circle cx="58" cy="58" r="51" stroke="#ffffff35" fill="none" stroke-width="8"/><circle cx="58" cy="58" r="51" pathLength="100" stroke="#fff" stroke-width="8" fill="none" stroke-dasharray="${left} 100"/></svg><div class="ringtext"><b>${left}%</b><span>${expired?'末次剩余':'剩余额度'}</span></div></div><div><h2>${plan(r)}</h2><p>本轮已用 ${r.pc}%</p><small>${expired?'原定重置':'预计下次重置'}</small><time>${dt(r.end)}</time></div></div>
+ <div class="panel hero"><div class="ring"><svg viewBox="0 0 116 116"><circle cx="58" cy="58" r="51" stroke="#ffffff35" fill="none" stroke-width="8"/><circle cx="58" cy="58" r="51" pathLength="100" stroke="#fff" stroke-width="8" fill="none" stroke-dasharray="${left} 100"/></svg><div class="ringtext"><b>${left}%</b><span>${expired?'末次剩余':'剩余额度'}</span></div></div><div><h2>${plan(r)}</h2><p>本轮已用 ${r.pc}%</p><small>${expired?'原定重置':'预计下次重置'}</small><time>${r.rollingZero?.pending?'待确定':dt(r.end)}</time></div></div>
  <div class="panel metrics">${metricBox('token','本轮已用 Token',tok(a.n,true),'本机记录 '+num(a.requests)+' 次调用')}
  ${metricBox('money','API 等值（人民币）',money(amount(a)),a.unknown?'仅含有定价的模型':'按标准速度折算')}
  ${metricBox('trend','满周 Token 估算',r.est?tok(r.est.n,true):'待积累',r.est?quality(r)+' · '+r.span+' 点':'等待首个完整的 1% 区间',!r.est)}</div></section>
@@ -154,7 +154,7 @@ function render(){
  <section class="history panel"><div class="between rowhead"><h2>重置记录<span class="count" id="count"></span></h2><div class="toolbar">
  <select id="plan" aria-label="筛选套餐"><option value="all">全部套餐</option>${opts.map(p=>`<option value="${p}">${plan({plan:p})}</option>`).join('')}</select>
  <select id="order" aria-label="时间排序"><option value="desc">最新在前</option><option value="asc">最早在前</option></select></div></div>
- <div class="tablewrap"><table><thead><tr><th>重置时间（推算）</th><th>套餐</th><th>末次已用</th><th class="num">末次剩余</th><th class="num">已用 Token</th><th class="num">API 等值</th><th class="num">每 1% Token</th><th class="num">满周 Token 估算</th><th class="num">较上轮</th><th class="num">满周等值</th><th>样本与可信度</th><th>详情</th></tr></thead><tbody id="rows"></tbody></table></div></section>`;
+ <div class="tablewrap"><table><thead><tr><th>重置时间（观测或推算）</th><th>套餐</th><th>末次已用</th><th class="num">末次剩余</th><th class="num">已用 Token</th><th class="num">API 等值</th><th class="num">每 1% Token</th><th class="num">满周 Token 估算</th><th class="num">较上轮</th><th class="num">满周等值</th><th>样本与可信度</th><th>详情</th></tr></thead><tbody id="rows"></tbody></table></div></section>`;
  for(const part of $('body').querySelectorAll('.strip [data-part]'))part.style.flex=String(a[part.dataset.part]);
  $('plan').value=filter;$('order').value=sort;
  $('plan').onchange=e=>{filter=e.target.value;renderHistory()};
@@ -179,7 +179,7 @@ function chart(){
 }
 function renderHistory(){
  $('count').textContent=rows().length+' 个周期';
- $('rows').innerHTML=rows().map(r=>`<tr data-open="${r.id}"><td>${dt(r.start)}${r.inferred?'<span class="active">推断合并</span>':''}${active(r)?'<span class="active">当前</span>':''}</td><td>${tag(r)}</td>
+ $('rows').innerHTML=rows().map(r=>`<tr data-open="${r.id}"><td>${dt(r.start)}${r.rollingZero?'<span class="active" title="首次观测到额度归零，具体重置时刻可能更早">首见归零</span>':''}${r.inferred?'<span class="active">推断合并</span>':''}${active(r)?'<span class="active">当前</span>':''}</td><td>${tag(r)}</td>
  <td><span class="mini"><i data-bar-width="${r.pc}"></i></span>${r.pc}%</td><td class="num" title="${dt(r.last)}">${residual(r)}</td><td class="num" title="${num(r.tally.n)}">${tok(r.tally.n)}</td><td class="num">${money(amount(r.tally))}</td>
  <td class="num">${r.est?tok(r.est.n/100):'—'}</td><td class="num">${r.est?tok(r.est.n):'<span class="disabled">待积累</span>'}</td>
  <td class="num" title="与上一轮满周 Token 估算相比">${deltaText(r)}</td><td class="num">${money(r.est?.usd)}</td><td><span title="跳过 ${r.missed} 个百分点" class="${gapWarning(r)||r.est?.level==='低'?'warn':'info'}">${r.span} 点${r.est?' · '+quality(r):r.missed?' · 跳过 '+r.missed+' 点':''}</span></td><td><button class="link" aria-label="${dt(r.start)} 明细">明细 ${icon('arrow')}</button></td></tr>`).join('');
@@ -199,9 +199,10 @@ function details(r){
  }
  const estimate=r.est?line('每 1% 平均 Token',tok(r.est.n/100))+line('满周 Token 估算',tok(r.est.n))+line('满周 API 等值',money(r.est.usd))+(active(r)?line('剩余 Token 估算',tok(r.est.n*(100-r.pc)/100)):''):'<p>本轮尚无完整的 1% 区间。取得第 1 个有效样本后自动显示估算。</p>';
  const gaps=points.filter(m=>m.delta&&!m.valid).map(m=>dt(m.t)+'　'+(m.pc-m.delta)+'% → '+m.pc+'%');
- modal(plan(r)+' · '+dt(r.start)+' 重置',`<div class="between"><h3>${active(r)?'本轮':'周期'}用量</h3>${tag(r)}</div>
+ modal(plan(r)+' · '+dt(r.start)+(r.rollingZero?' 首见归零':' 重置'),`<div class="between"><h3>${active(r)?'本轮':'周期'}用量</h3>${tag(r)}</div>
  ${line('记录到的 Token',num(a.n))}${line('标准 API 等值',money(amount(a))+(amount(a)!=null?'（$'+neat(a.usd)+'）':''))}${a.write?line('若普通输入全按 30 分钟缓存写入',money(a.usd+a.write)):''}
- ${line('本轮观测区间',dt(r.first)+' — '+dt(r.last))}${line('原定重置时间',stamp(r.end))}
+ ${line('本轮观测区间',dt(r.first)+' — '+dt(r.last))}${line('原定重置时间',r.rollingZero?.pending?'结束时间尚未固定':stamp(r.end))}
+ ${r.rollingZero?'<div class="plotdetail"><b>首次观测归零 '+stamp(r.first)+'</b><p>截至 '+dt(r.rollingZero.last)+'，共 '+r.rollingZero.count+' 次官方读数为 0%，预计结束时间随查询移动，已合并为一轮。首次观测时间可能晚于实际重置。'+(r.rollingZero.pending?'等待固定的结束时间。':'按固定结束时间回推，计时起点为 '+stamp(r.end-604800000)+'。')+'</p></div>':''}
  <div class="plotdetail">${line('累计已用比例',r.from+'% → '+r.pc+'%')}${graph}<div class="between hint"><span>${dt(r.first)}</span><span>${gaps.length?'橙色虚线不参与估算':''}</span><span>${dt(r.last)}</span></div></div>
  ${r.inferred?'<p class="mergeNote">本轮含跨会话推断合并的记录，可关闭合并查看原始分组。</p>':''}${ledgerDetail(r)}<h3>${quality(r)}</h3>${line('有效样本',r.span+' 个百分点')}${estimate}
  <p>${r.missed?'已排除 '+r.missed+' 个百分点。':''}${r.reversals?'忽略了 '+r.reversals+' 条低于已见进度的读数，相关调用仍计入用量。':''}${gaps.length?'跳变或长间隔<br>'+gaps.join('<br>'):''}</p>
@@ -242,10 +243,10 @@ $('body').addEventListener('pointerover',e=>{
 $('body').addEventListener('pointerout',e=>{if(e.target.closest('.bar'))$('tip').hidden=true});
 window.addEventListener('scroll',()=>$('tip').hidden=true,true);
 $('export').onclick=()=>{
- const out=[['推算重置时间','原定下次重置','套餐','首次已用%','末次已用%','本机Token','普通输入','缓存输入','输出','另计自动审查','API等值人民币','未计价Token','有效百分点','跳过百分点','每1%Token','满周估算Token','满周API等值人民币','估算说明','汇率','末次剩余%','未用Token估算','未用人民币等值','满周Token环比%','最近官方读数','官方增量无本机调用点数','近期点数每小时','预计用完','团队归属推断']];
+ const out=[['推算重置时间','原定下次重置','套餐','首次已用%','末次已用%','本机Token','普通输入','缓存输入','输出','另计自动审查','API等值人民币','未计价Token','有效百分点','跳过百分点','每1%Token','满周估算Token','满周API等值人民币','估算说明','汇率','末次剩余%','未用Token估算','未用人民币等值','满周Token环比%','最近官方读数','官方增量无本机调用点数','近期点数每小时','预计用完','团队归属推断','重置时间依据','合并的滚动零读数','固定窗口推算起点']];
  for(const r of rows()){
    const a=r.tally,v=amount(a);
-   out.push([stamp(r.start),stamp(r.end),plan(r),r.from,r.pc,a.n,a.i,a.c,a.o,r.review,v==null?'':(v*fx).toFixed(2),a.unknown,r.span,r.missed,r.est?Math.round(r.est.n/100):'',r.est?Math.round(r.est.n):'',r.est?.usd==null?'':(r.est.usd*fx).toFixed(2),quality(r),fx,r.left??'',r.closed&&r.est?Math.round(r.est.n*r.left/100):'',r.closed&&r.est?.usd!=null?(r.est.usd*fx*r.left/100).toFixed(2):'',r.comparison?r.comparison.pct.toFixed(2):'',r.lastOfficial?stamp(r.lastOfficial):'',r.isolated,r.pace?r.pace.rate.toFixed(2):'',paceText(r),r.inferred?'推断合并':'']);
+   out.push([stamp(r.start),r.rollingZero?.pending?'':stamp(r.end),plan(r),r.from,r.pc,a.n,a.i,a.c,a.o,r.review,v==null?'':(v*fx).toFixed(2),a.unknown,r.span,r.missed,r.est?Math.round(r.est.n/100):'',r.est?Math.round(r.est.n):'',r.est?.usd==null?'':(r.est.usd*fx).toFixed(2),quality(r),fx,r.left??'',r.closed&&r.est?Math.round(r.est.n*r.left/100):'',r.closed&&r.est?.usd!=null?(r.est.usd*fx*r.left/100).toFixed(2):'',r.comparison?r.comparison.pct.toFixed(2):'',r.lastOfficial?stamp(r.lastOfficial):'',r.isolated,r.pace?r.pace.rate.toFixed(2):'',paceText(r),r.inferred?'推断合并':'',r.rollingZero?'首见归零':'结束时间回推',r.rollingZero?.count||0,r.rollingZero?.pending?'':stamp(r.end-604800000)]);
  }
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+out.map(row=>row.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
  a.download='Codex-额度记录-'+stamp(data.meta.updated).slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);

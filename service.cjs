@@ -91,7 +91,7 @@ function barData(){
  ['已用 Token',r?number(r.tally.n):'—'],
  [r?.est?'满周 · '+(r.missed>r.span*.25?'缺口多':'可信度'+r.est.level):'满周估算',r?.est?number(r.est.n):'待积累'],
  ['API 等值',!r||r.tally.unknown===r.tally.n?'—':'¥'+Math.round(r.tally.usd*fx).toLocaleString('zh-CN')],
- [expired?'原定重置':'预计重置',r?stamp(r.end):'—']];
+ [expired?'原定重置':'预计重置',r?.rollingZero?.pending?'待确定':r?stamp(r.end):'—']];
  if(notice)cells.push(notice);
  send('bar',{cells,plan,fx,signal,r:r?{pc:r.pc,tally:r.tally,est:r.est,span:r.span,missed:r.missed,source:r.source,pace:r.pace,last:r.last,end:r.end}:null,
    tip:(r?plan+' 剩余 '+(100-r.pc)+'% · '+(r.pace?'消耗 '+r.pace.rate.toFixed(1)+' 点/时 · ':'')+'最后记录 '+stamp(r.last):'Codex 额度看板'),

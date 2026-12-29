@@ -110,7 +110,7 @@ Windows 多屏拖动时，悬浮条根据鼠标所在屏幕的缩放比例重新
 | 可信度 | 0 点不估算，1–4 点低，5–19 点中等，20 点起较高。跳过点数多于有效点数的四分之一时另标记缺口。分档仅表示样本量。 |
 | API 等值 | 按请求分别计算普通输入、缓存输入、输出和长上下文价格，可设置汇率。基准不含加速、工具和额外写入费用。 |
 
-周窗口按预定重置时间聚合，容许两分钟抖动。起点由窗口结束时间减七天推算。其他设备、ChatGPT 共享用量和速度模式都可能影响结果，无法还原没有记录的完整周期。估算不代表官方固定额度、余额或真实账单。
+周窗口按预定重置时间聚合，容许两分钟抖动。通常由窗口结束时间减七天推算起点。若同一账号和套餐的官方读数连续为 0%，结束时间随轮询逐次向后移动，则整段按一次归零记录。历史列表和日历显示「首见归零」时间，实际重置可能更早。明细同时保留固定结束时间回推的计时起点。未固定前显示「待确定」。仅在汇总时处理，原始记录保留。其他设备、ChatGPT 共享用量和速度模式都可能影响结果，无法还原没有记录的完整周期。估算不代表官方固定额度、余额或真实账单。
 
 模型单价见 [periods.cjs](periods.cjs)，基准日为 2026-12-28。参阅 [OpenAI API 价格](https://developers.openai.com/api/docs/pricing)、[GPT-5.6 Terra](https://developers.openai.com/api/docs/models/gpt-5.6-terra) 和 [共享用量说明](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)。
 
@@ -135,7 +135,7 @@ $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
 
 ## 自动发布
 
-同步提高 package.json、src-tauri/Cargo.toml 和 src-tauri/tauri.conf.json 的版本号，刷新 Cargo.lock并推送到 main。工作流同时支持推送对应的 vX.Y.Z 标签或在 Actions 中手动运行。使用同一份源码在 Windows、Apple 芯片 Mac、Intel Mac 上分别构建。三个任务通过后再签署清单并上传同一份草稿，校验 GitHub 返回的附件摘要后转为正式版。已发布的版本不会被覆盖。只有发布任务有写权限和签名密钥。
+同步提高 package.json、src-tauri/Cargo.toml 和 src-tauri/tauri.conf.json 的版本号，刷新 Cargo.lock并推送到 main。工作流同时支持推送对应的 vX.Y.Z 标签或在 Actions 中手动运行。目前默认仅构建、测试并发布 Windows，沿用上一版已签名的 Mac 更新指针，避免旧客户端检查失败。等 Windows 稳定并确认恢复 Mac 后，在 Actions 手动选择 include_mac 构建新版本，或重新启用双平台自动构建。选中的任务全部通过后再签署新清单并上传草稿，校验 GitHub 返回的附件摘要后转为正式版。已发布的版本不会被覆盖。只有发布任务有写权限和签名密钥。
 
 1.4.0 是一次性迁移版本。它的 update.json 由原 Windows 发布者在本地签署，供 1.3.x 客户端升级。之后的版本自动沿用该兼容入口。1.4.0 及更新的客户端使用独立的 update-win-x64.json、update-mac-arm64.json、update-mac-x64.json，公钥在 ci-public.pem。请保留 1.4.0 的附件。
 
@@ -143,4 +143,4 @@ $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
 
 源码采用 MIT 许可证。安装包保留 Node.js 运行时许可证，Rust 依赖版本记录在 src-tauri/Cargo.lock。
 
-若 GitHub 的 Apple 芯片运行器持续缺货，可在 Actions 手动运行时选择 cross_arm，或将仓库变量 QUOTA_CROSS_ARM_VERSION 设为目标版本号（例如 1.5.0）。仅在明确启用时使用 Intel Mac 交叉构建 ARM64 包，校验 Tauri 主程序及计量服务的目标架构、签名、挂载和资源。原生界面测试在对应架构的运行器上执行，交叉构建不能替代 ARM64 真机启动验证。其他版本默认仍使用原生运行器。
+若 GitHub 的 Apple 芯片运行器持续缺货，可在 Actions 手动运行时同时选择 include_mac 和 cross_arm，或将仓库变量 QUOTA_CROSS_ARM_VERSION 设为目标版本号（例如 1.5.0）。仅在明确启用时使用 Intel Mac 交叉构建 ARM64 包，校验 Tauri 主程序及计量服务的目标架构、签名、挂载和资源。原生界面测试在对应架构的运行器上执行，交叉构建不能替代 ARM64 真机启动验证。其他版本默认仍使用原生运行器。
