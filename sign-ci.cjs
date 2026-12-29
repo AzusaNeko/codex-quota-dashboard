@@ -9,7 +9,10 @@ if(process.argv[2]==='--check-bridge'){
 }
 const dir=path.resolve(process.argv[2]);
 const key=crypto.createPrivateKey({key:Buffer.from(process.env.RELEASE_KEY||'','base64'),format:'der',type:'pkcs8'});
-const targets=process.argv.includes('--windows-only')?[channels['win32-x64']]:Object.values(channels);
+const mode=process.argv[3];
+if(process.argv.length>4||(mode&&!['--windows-only','--mac-only'].includes(mode)))throw Error('Invalid signing mode');
+const targets=mode==='--windows-only'?[channels['win32-x64']]:
+ mode==='--mac-only'?[channels['darwin-arm64'],channels['darwin-x64']]:Object.values(channels);
 for(const target of targets){
  const name=filename(version,target);
  const data=fs.readFileSync(path.join(dir,name));

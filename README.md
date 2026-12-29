@@ -135,7 +135,10 @@ $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
 
 ## 自动发布
 
-同步提高 package.json、src-tauri/Cargo.toml 和 src-tauri/tauri.conf.json 的版本号，刷新 Cargo.lock并推送到 main。工作流同时支持推送对应的 vX.Y.Z 标签或在 Actions 中手动运行。目前默认仅构建、测试并发布 Windows，沿用上一版已签名的 Mac 更新指针，避免旧客户端检查失败。等 Windows 稳定并确认恢复 Mac 后，在 Actions 手动选择 include_mac 构建新版本，或重新启用双平台自动构建。选中的任务全部通过后再签署新清单并上传草稿，校验 GitHub 返回的附件摘要后转为正式版。已发布的版本不会被覆盖。只有发布任务有写权限和签名密钥。
+同步提高 package.json、src-tauri/Cargo.toml 和 src-tauri/tauri.conf.json 的版本号，刷新 Cargo.lock 并推送到 main。新版本默认构建 Windows x64、Apple 芯片 Mac 和 Intel Mac。所有目标通过测试后才签署更新清单，校验草稿附件摘要后再公开发布。只有发布任务可写入正式版，密钥仅提供给签名步骤。
+
+- 若 Mac 暂时无法构建，需要先发 Windows，确保当前版本还没有正式发布，准备好 Windows 版发布说明，手动运行工作流并取消 `include_mac`。此时保留上一版已签名的 Mac 更新清单。
+- 如需为最新的 Windows 正式版补发 Mac，在 main 上保持相同版本号，更新 RELEASE.md 中的下载说明，手动同时选中 `include_mac` 和 `complete_mac`。此模式只从已发布标签的原始提交构建两个 DMG。校验两个镜像后才替换 Mac 清单和 SHA256SUMS.txt，保留 Windows 安装包和签名清单。若上传中断，可重试失败的发布任务以复用同一批镜像。
 
 1.4.0 是一次性迁移版本。它的 update.json 由原 Windows 发布者在本地签署，供 1.3.x 客户端升级。之后的版本自动沿用该兼容入口。1.4.0 及更新的客户端使用独立的 update-win-x64.json、update-mac-arm64.json、update-mac-x64.json，公钥在 ci-public.pem。请保留 1.4.0 的附件。
 

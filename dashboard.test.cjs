@@ -619,3 +619,66 @@ test('Idle merge never crosses accounts, plans, genuine usage or a fixed reset b
  const genuine=summarize({rows:[official(-1,99,end-1800),z(0)],meta:{updated:origin}});
  assert.equal(genuine.accounts[0].length,2);assert.equal(genuine.accounts[0][0].pc,0);
 });
+test('Completing a Windows release checks both DMGs before switching Mac channels',t=>{
+ const {complete}=require('./complete-mac.cjs');
+ const {version}=require('./package.json');
+ const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');
+ const tmp=fs.mkdtempSync(path.join(process.env.QUOTA_TEST_PARENT||os.tmpdir(),'quota-publish-'));
+ t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+ const sha='9'.repeat(40);
+ const hash=buf=>crypto.createHash('sha256').update(buf).digest('hex');
+ const pointer=ch=>'update-'+ch.key+'.json';
+ function manifest(ch,v,buf){
+   const payload=JSON.stringify({product:'CodexQuota-'+ch.key,version:v,sha256:hash(buf),bytes:buf.length});
+   return Buffer.from(JSON.stringify({payload,signature:crypto.sign(null,Buffer.from(payload),privateKey).toString('base64')}));
+ }
+ const exe=Buffer.from('existing Windows installer');
+ const original={
+   [filename(version,win)]:exe,[pointer(win)]:manifest(win,version,exe),
+   'update.json':Buffer.from('legacy bridge'),
+   'SHA256SUMS.txt':Buffer.from(hash(exe)+'  '+filename(version,win)+'\n')
+ };
+ for(const arch of ['arm64','x64']){
+   const c=channelFor('darwin',arch),buf=Buffer.from('Mac '+arch);
+   original[pointer(c)]=manifest(c,'1.0.0',buf);
+   fs.writeFileSync(path.join(tmp,filename(version,c)),buf);
+   fs.writeFileSync(path.join(tmp,pointer(c)),manifest(c,version,buf));
+ }
+ function simulate(fault){
+   const files={...original},calls=[];
+   const run=(command,action,tag,...args)=>{
+     if(command==='api'){
+       return JSON.stringify({id:10,tag_name:'v'+version,target_commitish:fault==='stale'?'a'.repeat(40):sha,
+         assets:Object.entries(files).map(([name,buf],id)=>({name,id,state:'uploaded',size:buf.length,
+           digest:fault==='corrupt'&&name.endsWith('x64.dmg')?'sha256:bad':'sha256:'+hash(buf)}))});
+     }
+     assert.equal(command,'release');assert.equal(tag,'v'+version);
+     if(action==='download'){
+       for(const [name,buf] of Object.entries(original))fs.writeFileSync(path.join(args[1],name),buf);
+     }else if(action==='upload'){
+       for(const file of args.filter(v=>v!=='--clobber')){
+         const name=path.basename(file);
+         assert(!name.includes('win-x64')&&name!=='update.json');
+         assert.equal(args.includes('--clobber'),!name.endsWith('.dmg'));
+         calls.push(name);files[name]=fs.readFileSync(file);
+         if(fault==='interrupted'&&calls.length===3)throw Error('upload failed');
+       }
+     }else{assert.equal(action,'edit');calls.push('published')}
+   };
+   const publish=()=>complete({dir:tmp,sha,repo:'test',run,key:publicKey});
+   if(fault){
+     assert.throws(publish,fault==='stale'?/source changed/:fault==='corrupt'?/invalid asset/:/upload failed/);
+     for(const name in original)assert.deepEqual(files[name],original[name]);
+     assert(!calls.includes('published'));
+   }else{
+     publish();
+     assert.equal(calls.at(-1),'published');
+     assert.equal(files['SHA256SUMS.txt'].toString().trim().split('\n').length,3);
+     for(const arch of ['arm64','x64']){
+       const c=channelFor('darwin',arch);
+       assert.equal(verifyManifest(files[pointer(c)].toString(),publicKey,c).version,version);
+     }
+   }
+ }
+ for(const fault of ['stale','corrupt','interrupted',null])simulate(fault);
+});
