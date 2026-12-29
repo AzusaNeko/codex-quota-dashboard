@@ -80,7 +80,7 @@ optsButton.className='folded'; optsButton.id='options';
 optsButton.textContent='设置与更新';
 $('help').before(optsButton);
 optsButton.onclick=()=>openUpdates();
-let optionsState;
+let optionsState,optionsReady,optionRequest=0;
 function setOptions(info){
  optionsState=info;
  const restore=info.pinned===false;
@@ -102,8 +102,12 @@ function setOptions(info){
  $('updateAction').disabled=['checking','downloading','installing'].includes(info.stage);
 }
 async function changeOption(name,value){
- try{setOptions(await window.quotaDesktop.options(name,value))}
- catch{if($('updateState'))$('updateState').textContent='操作未完成，请稍后再试。'}
+ const id=++optionRequest;
+ try{
+   const result=await window.quotaDesktop.options(name,value);
+   // A slow initial read must not undo a setting changed in the meantime.
+   if(id===optionRequest)setOptions(result);
+ }catch{if(id===optionRequest&&$('updateState'))$('updateState').textContent='操作未完成，请稍后再试。'}
 }
 function openUpdates(){
  modal('设置与更新',
@@ -143,7 +147,7 @@ function openUpdates(){
  $('automatic').onchange=e=>changeOption('auto',e.target.checked);
  $('updateAction').onclick=()=>changeOption(optionsState?.stage==='ready'?'install':'check');
  $('repo').onclick=()=>changeOption('repo');
- changeOption('read');
+ optionsReady=changeOption('read');
 }
 window.quotaDesktop.changed(setOptions);
 changeOption('read');

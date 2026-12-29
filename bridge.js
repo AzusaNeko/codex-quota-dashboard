@@ -54,8 +54,12 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
    expect(document.querySelector('#tiboInfo h3').textContent==='明天重置'&&document.querySelector('.quote').textContent===post.quote,'untimed details');
    expect(!upcoming()&&list()[0].end===personalEnd&&Object.keys(signalCalendar()).join()===isoDay(post.t),'no inferred reset');
    click('close');receiveSignals(priorFeed);await log('quote displayed without inferred reset or countdown');
-   click('options');await wait(()=>document.getElementById('compactOption'));
-   click('compactOption');await wait(()=>optionsState?.compact);click('compactOption');await wait(()=>!optionsState.compact);click('close');
+   click('options');await optionsReady;
+   const compact=document.getElementById('compactOption');
+   expect(compact&&optionsState?.compact===false&&!compact.checked,'initial compact state');
+   click('compactOption');await wait(()=>optionsState?.compact===true&&compact.checked);
+   click('compactOption');await wait(()=>optionsState?.compact===false&&!compact.checked);
+   click('close');
    await log('compact mode');click('projectTab');document.querySelector('.pName').click();document.querySelector('.pRank').click();
    function checkCalendar(count){
      const grid=document.querySelector('#pGrid');

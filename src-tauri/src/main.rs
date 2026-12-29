@@ -18,6 +18,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, LogicalSize, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
+mod placement;
 mod platform;
 #[cfg(windows)]
 mod widget;
@@ -223,58 +224,67 @@ fn save_layout(a: &AppHandle) {
     let layout = s.layout.lock().unwrap();
     let _ = fs::write(s.dir.join("layout-v2.json"), layout.to_string());
 }
+fn strip_size(app: &AppHandle) -> placement::Strip {
+    let s = app.state::<State>();
+    let info = s.info.lock().unwrap();
+    placement::Strip {
+        compact: info["compact"] == true,
+        feed: info["tibo"] == true,
+    }
+}
 fn position(app: &AppHandle, reset: bool) {
     let Some(w) = app.get_window("bar") else {
         return;
     };
-    let s = app.state::<State>();
-    let info = s.info.lock().unwrap().clone();
-    let compact = info["compact"] == true;
-    let feed = info["tibo"] == true;
-    let width = match (feed, compact) {
-        (true, true) => 659.,
-        (true, false) => 904.,
-        (false, true) => 541.,
-        _ => 761.,
+    let state = app.state::<State>();
+    let saved = {
+        let loc = state.layout.lock().unwrap();
+        loc["x"]
+            .as_i64()
+            .zip(loc["y"].as_i64())
+            .and_then(|(x, y)| Some((i32::try_from(x).ok()?, i32::try_from(y).ok()?)))
     };
-    let height = if compact { 45. } else { 54. };
-    let Ok(Some(primary)) = w.primary_monitor() else {
+    let point = if reset { None } else { saved };
+    let monitor =
+        point.and_then(|(x, y)| app.monitor_from_point(x as f64, y as f64).ok().flatten());
+    let point = point.filter(|_| monitor.is_some());
+    let Some(target) = monitor.or_else(|| app.primary_monitor().ok().flatten()) else {
         return;
     };
-    let loc = s.layout.lock().unwrap().clone();
-    let point = if !reset {
-        loc["x"].as_f64().zip(loc["y"].as_f64())
-    } else {
-        None
+    let Some(frame) = placement::Screen::on(&target).restore(strip_size(app), point) else {
+        return;
     };
-    let monitor = point
-        .and_then(|(x, y)| {
-            w.available_monitors().ok()?.into_iter().find(|m| {
-                let r = m.work_area();
-                x >= r.position.x as f64
-                    && x < (r.position.x as f64 + r.size.width as f64)
-                    && y >= r.position.y as f64
-                    && y < (r.position.y as f64 + r.size.height as f64)
-            })
-        })
-        .unwrap_or(primary);
-    let rect = monitor.work_area();
-    let dpi = monitor.scale_factor();
-    let l = rect.position.x as f64;
-    let t = rect.position.y as f64;
-    let rw = rect.size.width as f64;
-    let rh = rect.size.height as f64;
-    let bw = f64::min(width * dpi, rw - 8.);
-    let bh = f64::min(height * dpi, rh);
-    let (x, y) = point.unwrap_or((l + rw - bw - 20. * dpi, t + 64. * dpi));
-    let _ = w.set_position(tauri::PhysicalPosition::new(
-        x.clamp(l, l + rw - bw) as i32,
-        y.clamp(t, t + rh - bh) as i32,
-    ));
-    let _ = w.set_size(tauri::PhysicalSize::new(
-        bw.round() as u32,
-        bh.round() as u32,
-    ));
+    #[cfg(windows)]
+    widget::place(&w, frame);
+    #[cfg(target_os = "macos")]
+    {
+        let _ = w.set_position(tauri::PhysicalPosition::new(frame.x, frame.y));
+        let _ = w.set_size(tauri::PhysicalSize::new(
+            frame.width as u32,
+            frame.height as u32,
+        ));
+    }
+}
+fn remember_bar(handle: &AppHandle, x: i32, y: i32) {
+    if x <= -30000 || y <= -30000 {
+        return;
+    }
+    let state = handle.state::<State>();
+    let mut loc = state.layout.lock().unwrap();
+    if loc["x"] == x && loc["y"] == y {
+        return;
+    }
+    loc["x"] = json!(x);
+    loc["y"] = json!(y);
+    drop(loc);
+    if !state.saving.swap(true, SeqCst) {
+        let app = handle.clone();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(400));
+            app.state::<State>().saving.store(false, SeqCst);
+            save_layout(&app);
+        });
+    }
 }
 fn fold(a: &AppHandle, minimize: bool) {
     let s = a.state::<State>();
@@ -720,24 +730,13 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = a.clone();
     bar.on_window_event(move |e| match e {
         WindowEvent::Moved(p) => {
-            if p.x <= -30000 || p.y <= -30000 {
+            #[cfg(windows)]
+            if widget::dragging() {
                 return;
             }
-            let s = handle.state::<State>();
-            let mut loc = s.layout.lock().unwrap();
-            loc["x"] = json!(p.x);
-            loc["y"] = json!(p.y);
-            drop(loc);
-            // Coalesce move events to avoid writing on every mouse pixel.
-            if !s.saving.swap(true, SeqCst) {
-                let a = handle.clone();
-                thread::spawn(move || {
-                    thread::sleep(Duration::from_millis(400));
-                    a.state::<State>().saving.store(false, SeqCst);
-                    save_layout(&a);
-                });
-            }
+            remember_bar(&handle, p.x, p.y);
         }
+        #[cfg(target_os = "macos")]
         WindowEvent::ScaleFactorChanged { .. } => position(&handle, false),
         _ => {}
     });
@@ -792,6 +791,7 @@ fn main() {
             RunEvent::Exit => {
                 let s = a.state::<State>();
                 s.closed.store(true, SeqCst);
+                save_layout(a);
                 *s.input.lock().unwrap() = None;
             }
             #[cfg(target_os = "macos")]

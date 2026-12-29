@@ -16,11 +16,18 @@ use windows_sys::Win32::{
     },
 };
 static APP: OnceLock<AppHandle> = OnceLock::new();
+#[derive(Clone, Copy)]
+struct Drag {
+    origin: POINT,
+    grip: (f64, f64),
+    last: POINT,
+    moved: bool,
+}
 #[derive(Default)]
 struct Display {
     payload: Value,
     flash: Option<Instant>,
-    down: Option<(POINT, RECT, bool)>,
+    down: Option<Drag>,
     click: Option<(Instant, i32, i32)>,
 }
 thread_local! { static VIEW:RefCell<Display>=RefCell::new(Display::default()); }
@@ -63,6 +70,51 @@ pub fn update(a: &AppHandle, v: Value, warning: bool) {
                 SetTimer(h.0, 50, 600, None);
             }
             InvalidateRect(h.0, null(), 0);
+        }
+    }
+}
+pub fn dragging() -> bool {
+    VIEW.with(|v| v.borrow().down.is_some())
+}
+pub fn place(window: &tauri::Window, frame: placement::Frame) {
+    if let Ok(hwnd) = window.hwnd() {
+        unsafe {
+            apply_frame(hwnd.0, frame);
+        }
+    }
+}
+unsafe fn apply_frame(h: HWND, f: placement::Frame) -> bool {
+    // Only this native strip handles its own DPI. Move and resize as a single
+    // operation so a transient position on another monitor never gets persisted.
+    SetWindowPos(
+        h,
+        null_mut(),
+        f.x,
+        f.y,
+        f.width,
+        f.height,
+        SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+    ) != 0
+}
+unsafe fn move_drag(app: &AppHandle, h: HWND, drag: Drag, drop: bool) {
+    let p = drag.last;
+    let Some(monitor) = app
+        .monitor_from_point(p.x as f64, p.y as f64)
+        .ok()
+        .flatten()
+        .or_else(|| app.primary_monitor().ok().flatten())
+    else {
+        return;
+    };
+    let Some(frame) =
+        placement::Screen::on(&monitor).drag(strip_size(app), (p.x, p.y), drag.grip, drop)
+    else {
+        return;
+    };
+    if apply_frame(h, frame) && drop {
+        let mut r = RECT::default();
+        if GetWindowRect(h, &mut r) != 0 {
+            remember_bar(app, r.left, r.top);
         }
     }
 }
@@ -170,7 +222,7 @@ unsafe fn paint(hwnd: HWND, dc: HDC) {
     let mut r = RECT::default();
     GetClientRect(hwnd, &mut r);
     let (w, h) = (r.right, r.bottom);
-    if w < 10 || h < 10 {
+    if !(10..=8192).contains(&w) || !(10..=512).contains(&h) {
         return;
     }
     let (v, flash) = VIEW.with(|cell| {
@@ -300,6 +352,28 @@ unsafe extern "system" fn proc(
         return DefSubclassProc(h, msg, wp, lp);
     };
     match msg {
+        // The strip is a custom, borderless HWND. Letting both Tao and the app
+        // rescale it here can recursively double/halve the bounds at a seam.
+        // Re-evaluate system changes only after the move notifications settle.
+        WM_DPICHANGED => {
+            if !dragging() {
+                SetTimer(h, 51, 100, None);
+            }
+            return 0;
+        }
+        WM_DISPLAYCHANGE => {
+            SetTimer(h, 51, 150, None);
+        }
+        WM_SETTINGCHANGE if wp == SPI_SETWORKAREA as usize => {
+            SetTimer(h, 51, 150, None);
+        }
+        WM_TIMER if wp == 51 => {
+            KillTimer(h, 51);
+            if !dragging() {
+                position(app, false);
+            }
+            return 0;
+        }
         WM_PAINT => {
             let mut ps = PAINTSTRUCT::default();
             let dc = BeginPaint(h, &mut ps);
@@ -329,7 +403,9 @@ unsafe extern "system" fn proc(
         WM_SIZE => {
             let w = (lp & 65535) as i32;
             let hh = ((lp >> 16) & 65535) as i32;
-            if w > 0 && hh > 0 {
+            if w > 8192 || hh > 512 {
+                SetTimer(h, 51, 100, None);
+            } else if w > 0 && hh > 0 {
                 let region = CreateRoundRectRgn(0, 0, w + 1, hh + 1, hh / 3, hh / 3);
                 if SetWindowRgn(h, region, 1) == 0 {
                     DeleteObject(region);
@@ -339,36 +415,55 @@ unsafe extern "system" fn proc(
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
             let mut at = POINT::default();
             let mut bounds = RECT::default();
-            GetCursorPos(&mut at);
-            GetWindowRect(h, &mut bounds);
-            VIEW.with(|c| c.borrow_mut().down = Some((at, bounds, false)));
+            if GetCursorPos(&mut at) == 0 || GetWindowRect(h, &mut bounds) == 0 {
+                return 0;
+            }
+            let width = (bounds.right - bounds.left).max(1);
+            let height = (bounds.bottom - bounds.top).max(1);
+            let grip = (
+                (at.x - bounds.left) as f64 / width as f64,
+                (at.y - bounds.top) as f64 / height as f64,
+            );
+            VIEW.with(|c| {
+                c.borrow_mut().down = Some(Drag {
+                    origin: at,
+                    grip,
+                    last: at,
+                    moved: false,
+                })
+            });
             SetCapture(h);
             return 0;
         }
         WM_MOUSEMOVE => {
+            if !dragging() {
+                return DefSubclassProc(h, msg, wp, lp);
+            }
             let mut pos = POINT::default();
-            GetCursorPos(&mut pos);
-            let to = VIEW.with(|c| {
+            if GetCursorPos(&mut pos) == 0 {
+                return 0;
+            }
+            let drag = VIEW.with(|c| {
                 let mut d = c.borrow_mut();
-                let (at, bounds, moved) = d.down.as_mut()?;
-                let (dx, dy) = (pos.x - at.x, pos.y - at.y);
-                *moved |= dx.abs() + dy.abs() >= 5;
-                moved.then_some((bounds.left + dx, bounds.top + dy))
+                let drag = d.down.as_mut()?;
+                if drag.last.x == pos.x && drag.last.y == pos.y {
+                    return None;
+                }
+                drag.last = pos;
+                drag.moved |= (pos.x - drag.origin.x).abs() + (pos.y - drag.origin.y).abs() >= 5;
+                drag.moved.then_some(*drag)
             });
-            if let Some((x, y)) = to {
-                SetWindowPos(
-                    h,
-                    null_mut(),
-                    x,
-                    y,
-                    0,
-                    0,
-                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-                );
+            // SetWindowPos can synchronously re-enter this procedure. Release
+            // the RefCell borrow before calling it.
+            if let Some(drag) = drag {
+                move_drag(app, h, drag, false);
             }
         }
         WM_CAPTURECHANGED => {
-            VIEW.with(|c| c.borrow_mut().down = None);
+            let down = VIEW.with(|c| c.borrow_mut().down.take());
+            if let Some(drag) = down.filter(|d| d.moved) {
+                move_drag(app, h, drag, true);
+            }
         }
         WM_RBUTTONUP => {
             action(app, "menu");
@@ -377,7 +472,14 @@ unsafe extern "system" fn proc(
         WM_LBUTTONUP => {
             let down = VIEW.with(|c| c.borrow_mut().down.take());
             ReleaseCapture();
-            if !matches!(down, Some((_, _, false))) {
+            let Some(mut drag) = down else { return 0 };
+            if drag.moved {
+                let mut now = POINT::default();
+                if GetCursorPos(&mut now) != 0 {
+                    drag.last = now;
+                }
+                VIEW.with(|c| c.borrow_mut().click = None);
+                move_drag(app, h, drag, true);
                 return 0;
             }
             let (x, y) = (
