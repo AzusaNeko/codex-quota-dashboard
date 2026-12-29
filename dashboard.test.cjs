@@ -493,3 +493,11 @@ test('Streaming project counts preserve duplicate handling and do not mutate sha
  assert.equal(one.meta.duplicates,1);assert.equal(one.projects.attributed,720);
  assert.deepEqual(two,one);assert.equal(rows[1][6][0],240);
 });
+test('Dashboard charts and desktop controls do not depend on inline style attributes',()=>{
+ const html=require('./template.cjs')();
+ const pages=[['dashboard',html],...['calendar.js','signals-ui.js','float.html'].map(name=>[name,fs.readFileSync(path.join(__dirname,name),'utf8')])];
+ for(const [name,src] of pages){
+   const inline=src.match(/\bstyle\s*=\s*["']|\.setAttribute\(\s*["']style["']|\.style\.cssText\s*=/g);
+   assert.equal(inline?.length||0,0,name+': use stylesheet classes or individual DOM style properties under the desktop CSP');
+ }
+});

@@ -6,6 +6,9 @@ button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}butt
 @media(max-width:870px){.summary,.mid{grid-template-columns:minmax(0,1fr)}.hero{justify-content:center;gap:32px}.metrics .metric{padding:0 16px}.heading{flex-wrap:wrap}.hint.hide,.hide{display:none}.chartbox{height:175px}.ring{width:112px}.chart .between{flex-wrap:wrap}.top{height:60px}.brand{font-size:17px}.wrap{width:93%}.top .toolbar{gap:5px}.tag{font-size:11px}.heading h1{font-size:22px}.chart,.mix{padding:16px}.rowhead{padding:16px}}
 @media(max-width:560px){.top .toolbar .muted{font-size:0;gap:0}.top .ico{width:20px;height:20px}.btn,select{font-size:12px;padding:7px 10px}.label{font-size:12px}.badgeicon{display:none}.metrics{grid-template-columns:1fr 1fr;padding:16px 0;gap:12px 0}.metric:nth-child(3){grid-column:1/3;border-left:none;border-top:1px solid var(--line);padding-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.metric:nth-child(3) .big{font-size:17px;margin:0}.metric:nth-child(3) small{margin-left:auto}.big{font-size:22px;margin:5px 0}.heading p{font-size:12px}.legend{gap:9px}.legend .hint{margin-left:0}.menu{width:100%}.menu button{flex:1}.summary,.mid{gap:12px}.mid{margin:12px 0}.context{max-width:145px}.heading{margin-bottom:13px}main{padding:17px 0}.mini{width:40px}.content{padding:16px}.content .line{flex-wrap:wrap}.brand{gap:7px}.brand svg{width:29px}.rowhead .toolbar{gap:5px}.hero time{font-size:14px}}
 .bar.uncertain .column{background:repeating-linear-gradient(130deg,#db9138 0 5px,#ffce94 5px 9px)}.chart>.between{flex-wrap:wrap} .menu{flex-wrap:wrap}.chart .menu button{padding:6px 8px} .menu button {min-width:fit-content} @media(max-width:560px){.chart .menu button{padding:5px 6px;font-size:11px}.chart .menu{gap:3px}.chart .menu button{flex:auto}.mix .review .line{font-size:12px}}@media(max-width:1250px){td,th{padding-inline:10px}}.livepanel{margin-top:16px;display:grid;grid-template-columns:1.2fr 1fr;padding:19px 24px;gap:28px}.graphmain{min-width:0}.liveplot{display:flex;gap:8px;margin:12px 0}.liveplot>div{display:flex;flex-direction:column;justify-content:space-between;padding-bottom:17px}.liveplot section{flex:1;min-width:0}.liveplot svg{width:100%;height:96px;display:block;overflow:visible}.plotwait{padding:46px 0;text-align:center;color:#76889d}.speedbox{display:grid;grid-template-columns:1fr 1fr;padding-left:26px;border-left:1px solid #e6ebf3;gap:18px 20px;align-items:center}.speedbox strong{display:block;font-size:21px;font-weight:650;margin:1px 0}.speedbox em{font-size:12px;font-style:normal;font-weight:500}.livepanel .between{flex-wrap:wrap}.history table td,.history table th{padding-inline:12px}.history table td:first-child,.history table th:first-child{padding-left:20px}.history table td:last-child{padding-right:20px}.livepanel .legend{font-size:11px}.livepanel .hint{font-size:11px}.legend .dot{width:7px;height:7px}.sourcegood{color:#068375}.sourcewarn{color:#a25b11}@media(max-width:1100px){.livepanel{grid-template-columns:minmax(0,1fr);gap:16px}.speedbox{border:0;border-top:1px solid #e6ebf3;padding:12px 0 0;grid-template-columns:repeat(4,1fr)}.speedbox strong{font-size:18px}}@media(max-width:800px){.speedbox{grid-template-columns:1fr 1fr}.livepanel{padding:14px}.livepanel .hint{font-size:10px}}/*COMPARISON_STYLE*/
+.dot.localReading{background:#2e68df}.dot.proSeries{background:#0bab98}.dot.otherSeries{background:#4279ed}
+.mix .usage-c{background:#3169e9}.mix .usage-i{background:#29baa7}.mix .usage-o{background:#ffad4a}
+.tip{max-width:calc(100vw - 40px);overflow-wrap:anywhere}
 /*PROJECT_CSS*/.wsName{gap:15px;padding:10px 0;border-bottom:1px solid var(--line)}.wsName span{overflow-wrap:anywhere;min-width:0}.wsName small{display:block;margin-top:4px}.content .wsName input{width:42%;min-width:135px}.content .wsToggle{min-height:44px;cursor:pointer}.content .wsToggle input{width:18px;height:18px;min-height:0;accent-color:#245ce5}#inferExplain{padding:12px;background:#f5f8ff;border-radius:8px}.workspaceControls{display:flex;align-items:center;gap:0}.workspaceControls .context{border-radius:8px 0 0 8px;max-width:clamp(135px,16vw,235px);overflow:hidden;text-overflow:ellipsis}.workspaceControls button{border-radius:0 8px 8px 0;border-left:none;padding:8px 11px;color:#395478}.workspaceControls button:hover{background:#eef4ff}.workspaceControls .context[hidden]{display:none}.workspaceControls .context[hidden]+button{display:none}.mergeNote{color:#81550c;background:#fff7e6;padding:8px 13px;border-radius:7px;margin-bottom:12px;font-size:13px}</style></head><body>
 <header><div class="wrap between top"><div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#245ce5"/><g stroke="white" stroke-width="3.4" stroke-linecap="round" fill="none"><path d="M10 24v-6m8 6V11m8 13V15"/><path d="M9 12l4-3" opacity=".62"/></g></svg>Codex 额度看板</div><nav class="pNav" aria-label="看板页面"><button id="overviewTab" aria-pressed="true">额度概览</button><button id="projectTab" aria-pressed="false">项目用量</button></nav><div class="toolbar"><span class="pill" id="status"></span><button class="muted" id="help" aria-label="统计口径与设置"></button></div></div></header>
 <main class="wrap"><div class="between heading"><div><h1>额度概览</h1><p id="asof">正在读取本机 Codex 记录…</p></div><div class="toolbar"><div class="workspaceControls"><select id="account" aria-label="账号分组" class="context" hidden></select><button type="button" class="btn" id="manageGroups" title="管理账号分组" aria-label="管理账号分组" disabled><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 16 12-12 4 4-12 12H4zM14 6l4 4M13 20h8"/></svg></button></div><button class="btn" id="compareModel" disabled><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 21V9h5v12H4Zm11 0V3h5v18h-5ZM1 21h22"/></svg>同模型对比</button><button class="btn" id="reload"></button><button class="btn primary" id="export" disabled></button></div></div>
@@ -16,6 +19,14 @@ button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}butt
 'use strict';
 const embedded=/*EMBED*/null;
 const $=id=>document.getElementById(id);
+// CSP nonces disallow style attributes. Apply only bounded, numeric chart dimensions via CSSOM.
+function sizeBars(root){
+ for(const bar of root.querySelectorAll('[data-bar-width],[data-bar-height]')){
+   const horizontal=bar.hasAttribute('data-bar-width');
+   const n=Number(horizontal?bar.dataset.barWidth:bar.dataset.barHeight);
+   bar.style[horizontal?'width':'height']=Math.max(0,Math.min(100,n||0))+'%';
+ }
+}
 const paths={refresh:'M20 5v6h-6 M20 11a8 8 0 1 0-2 7',download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',help:'M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11M8 4v4h4V4zM13 10v4h4v-4zM6 16v4h4v-4z',token:'M12 2 2 7l10 5 10-5-10-5zM2 12l10 5 10-5M2 17l10 5 10-5',money:'M6 4l6 8 6-8M6 12h12M6 16h12M12 12v9',trend:'M3 17 10 10l4 4 7-9M14 5h7v7',arrow:'M5 12h14m-6-6 6 6-6 6'};
 const icon=n=>'<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[n]+'"/></svg>';
 let data,idx=0,filter='all',metric='n',sort='desc',timer,fx=6.7017;
@@ -92,7 +103,7 @@ function livePanel(r){
  const item=(title,val,note)=>`<div><small>${title}</small><strong>${val}</strong><small>${note}</small></div>`;
  return `<section class="panel livepanel">
  <div class="graphmain"><div class="between"><h2>额度消耗趋势</h2><div class="menu">${[[0,'本轮'],[24,'24 小时'],[1,'1 小时']].map(([h,s])=>'<button data-zoom="'+h+'" class="'+(h===zoom?'selected':'')+'">'+s+'</button>').join('')}</div></div>
- ${curveMarkup(r,zoom)}<div class="legend"><span><i class="dot"></i>官方读数</span><span><i class="dot" style="background:#2e68df"></i>本机记录</span><span>虚线为读数间隔或跳变</span></div></div>
+ ${curveMarkup(r,zoom)}<div class="legend"><span><i class="dot"></i>官方读数</span><span><i class="dot localReading"></i>本机记录</span><span>虚线为读数间隔或跳变</span></div></div>
  <div class="speedbox">
  ${item('消耗速度',p?neat(p.rate)+' <em>点 / 小时</em>':'—',p?'近 '+p.minutes+' 分钟平均':'需连续观测 10 分钟')}
  ${item('预计用完时间',paceText(r),'按近期速度推算')}
@@ -137,13 +148,14 @@ function render(){
  ${livePanel(r)}<div class="mid"><section class="panel chart"><div class="between"><h2>各周期对比</h2><div class="menu" id="menu"></div></div><div id="plot"></div></section>
  <section class="panel mix"><div class="between"><h2>本轮用量构成</h2><button class="link" data-open="${r.id}">查看明细 ${icon('arrow')}</button></div>
  <div class="between cache"><span>输入缓存命中率</span><b>${cache===null?'—':pct(cache)}</b></div>
- <div class="strip">${[['c','#3169e9'],['i','#29baa7'],['o','#ffad4a']].map(([k,col])=>a[k]?'<i style="background:'+col+';flex:'+a[k]+'"></i>':'').join('')}</div>
- ${[['缓存输入','c','#3169e9'],['普通输入','i','#29baa7'],['模型输出','o','#ffad4a']].map(([txt,k,col])=>line('<span class="flex"><i class="dot" style="background:'+col+'"></i>'+txt+'</span>',num(a[k]))).join('')}
+ <div class="strip">${['c','i','o'].map(k=>a[k]?'<i class="usage-'+k+'" data-part="'+k+'"></i>':'').join('')}</div>
+ ${[['缓存输入','c'],['普通输入','i'],['模型输出','o']].map(([txt,k])=>line('<span class="flex"><i class="dot usage-'+k+'"></i>'+txt+'</span>',num(a[k]))).join('')}
  <div class="review">${line('自动审查（另计）',num(r.review))}</div></section></div>
  <section class="history panel"><div class="between rowhead"><h2>重置记录<span class="count" id="count"></span></h2><div class="toolbar">
  <select id="plan" aria-label="筛选套餐"><option value="all">全部套餐</option>${opts.map(p=>`<option value="${p}">${plan({plan:p})}</option>`).join('')}</select>
  <select id="order" aria-label="时间排序"><option value="desc">最新在前</option><option value="asc">最早在前</option></select></div></div>
  <div class="tablewrap"><table><thead><tr><th>重置时间（推算）</th><th>套餐</th><th>末次已用</th><th class="num">末次剩余</th><th class="num">已用 Token</th><th class="num">API 等值</th><th class="num">每 1% Token</th><th class="num">满周 Token 估算</th><th class="num">较上轮</th><th class="num">满周等值</th><th>样本与可信度</th><th>详情</th></tr></thead><tbody id="rows"></tbody></table></div></section>`;
+ for(const part of $('body').querySelectorAll('.strip [data-part]'))part.style.flex=String(a[part.dataset.part]);
  $('plan').value=filter;$('order').value=sort;
  $('plan').onchange=e=>{filter=e.target.value;renderHistory()};
  $('order').onchange=e=>{sort=e.target.value;renderHistory()};
@@ -158,17 +170,20 @@ function chart(){
  const a=rows().sort((x,y)=>x.start-y.start),max=Math.max(1,...a.map(x=>value(x)||0)),power=10**Math.floor(Math.log10(max));
  const high=['pc','left'].includes(metric)?100:Math.ceil(max/power*2)*power/2;
  const axis=Array.from({length:5},(_,i)=>'<span>'+fmt((4-i)*high/4)+'</span>').join('');
- const bars=a.map(r=>`<button class="bar ${isProjection()&&gapWarning(r)?'uncertain':''} ${r.plan==='pro'?'pro':''} ${active(r)?'latest':''}" data-open="${r.id}" aria-label="${dt(r.start)} ${metrics[metric]} ${fmt(value(r))}">${value(r)==null?'<span class="missing">—</span>':'<span class="column" style="height:'+100*value(r)/high+'%"></span>'}<time>${axisDate(r.start)}</time></button>`).join('');
- const plans=[...new Set(a.map(r=>r.plan))].map(k=>`<span><i class="dot" style="background:${k==='pro'?'#0bab98':'#4279ed'}"></i>${plan({plan:k})}</span>`).join('');
- $('plot').innerHTML=`<div class="chartbox"><div class="axis">${axis}</div><div class="scroll" id="scroll"><div class="plot" style="min-width:${a.length*48}px"><div class="lines"><i></i><i></i><i></i><i></i><i></i></div>${bars}</div></div></div><div class="legend">${plans}<span class="hint">${isProjection()?'— 无有效样本　斜纹 缺口较多':'按重置时间排列'} · 点击柱形查看详情</span></div>`;
+ const bars=a.map(r=>`<button class="bar ${isProjection()&&gapWarning(r)?'uncertain':''} ${r.plan==='pro'?'pro':''} ${active(r)?'latest':''}" data-open="${r.id}" aria-label="${dt(r.start)} ${metrics[metric]} ${fmt(value(r))}">${value(r)==null?'<span class="missing">—</span>':'<span class="column" data-bar-height="'+100*value(r)/high+'"></span>'}<time>${axisDate(r.start)}</time></button>`).join('');
+ const plans=[...new Set(a.map(r=>r.plan))].map(k=>`<span><i class="dot ${k==='pro'?'proSeries':'otherSeries'}"></i>${plan({plan:k})}</span>`).join('');
+ $('plot').innerHTML=`<div class="chartbox"><div class="axis">${axis}</div><div class="scroll" id="scroll"><div class="plot"><div class="lines"><i></i><i></i><i></i><i></i><i></i></div>${bars}</div></div></div><div class="legend">${plans}<span class="hint">${isProjection()?'— 无有效样本　斜纹 缺口较多':'按重置时间排列'} · 点击柱形查看详情</span></div>`;
+ $('scroll').querySelector('.plot').style.minWidth=(a.length*48)+'px';
+ sizeBars($('plot'));
  $('scroll').scrollLeft=$('scroll').scrollWidth;
 }
 function renderHistory(){
  $('count').textContent=rows().length+' 个周期';
  $('rows').innerHTML=rows().map(r=>`<tr data-open="${r.id}"><td>${dt(r.start)}${r.inferred?'<span class="active">推断合并</span>':''}${active(r)?'<span class="active">当前</span>':''}</td><td>${tag(r)}</td>
- <td><span class="mini"><i style="width:${r.pc}%"></i></span>${r.pc}%</td><td class="num" title="${dt(r.last)}">${residual(r)}</td><td class="num" title="${num(r.tally.n)}">${tok(r.tally.n)}</td><td class="num">${money(amount(r.tally))}</td>
+ <td><span class="mini"><i data-bar-width="${r.pc}"></i></span>${r.pc}%</td><td class="num" title="${dt(r.last)}">${residual(r)}</td><td class="num" title="${num(r.tally.n)}">${tok(r.tally.n)}</td><td class="num">${money(amount(r.tally))}</td>
  <td class="num">${r.est?tok(r.est.n/100):'—'}</td><td class="num">${r.est?tok(r.est.n):'<span class="disabled">待积累</span>'}</td>
  <td class="num" title="与上一轮满周 Token 估算相比">${deltaText(r)}</td><td class="num">${money(r.est?.usd)}</td><td><span title="跳过 ${r.missed} 个百分点" class="${gapWarning(r)||r.est?.level==='低'?'warn':'info'}">${r.span} 点${r.est?' · '+quality(r):r.missed?' · 跳过 '+r.missed+' 点':''}</span></td><td><button class="link" aria-label="${dt(r.start)} 明细">明细 ${icon('arrow')}</button></td></tr>`).join('');
+ sizeBars($('rows'));
  chart();
 }
 

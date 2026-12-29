@@ -82,11 +82,11 @@ const modelCompareUI=(()=>{
  function results(){
    const sides=[selected(0),selected(1)], [a,b]=sides.map(s=>modelMath.calculate(s,model));
    $('cmpExport').disabled=!(a&&b);
-   const cards=[a,b].map((g,i)=>`<div class="cmpCard"><div>${heading(i)} · ${groupName(sides[i])}</div><strong>${g?tok(g.week):'—'}<em> 满周 Token</em></strong><small>${g?sides[i].length+' 个周期 · '+g.points+' 点 · 可信度'+g.grade:'请从列表选择周期'}</small><div class="cmpTrack"><i style="width:${g?100*g.week/Math.max(a?.week||0,b?.week||0,1):0}%"></i></div></div>`).join('');
+   const cards=[a,b].map((g,i)=>`<div class="cmpCard"><div>${heading(i)} · ${groupName(sides[i])}</div><strong>${g?tok(g.week):'—'}<em> 满周 Token</em></strong><small>${g?sides[i].length+' 个周期 · '+g.points+' 点 · 可信度'+g.grade:'请从列表选择周期'}</small><div class="cmpTrack"><i data-bar-width="${g?100*g.week/Math.max(a?.week||0,b?.week||0,1):0}"></i></div></div>`).join('');
    let status='';
    if(!a||!b){
      status=items.filter(x=>x.points).length<2?'此模型不足两个可用周期，请切换模型或等待新样本。':'请为基准组和对照组各选择至少一个周期。';
-     $('cmpResults').innerHTML='<div class="cmpCards">'+cards+'</div><div class="cmpBlank">'+status+'</div>';return;
+     $('cmpResults').innerHTML='<div class="cmpCards">'+cards+'</div><div class="cmpBlank">'+status+'</div>';sizeBars($('cmpResults'));return;
    }
    const warnings=[];
    if(a.grade==='低'||b.grade==='低')warnings.push('有组样本不足 5 点');
@@ -101,6 +101,7 @@ const modelCompareUI=(()=>{
    $('cmpResults').innerHTML=`<div class="cmpCards">${cards}</div><div class="summaryChange">对照组每 1% 可用 Token 为基准组的 <b>${(b.week/a.week).toFixed(2)} 倍</b></div>
    <div class="tablewrap"><table><thead><tr><th>指标</th><th>基准组</th><th>对照组</th><th>变化</th></tr></thead><tbody>${rows}</tbody></table></div>
    <div class="cmpNote">${warnings.length?warnings.join('，')+'。':''}模型速度、缓存和其他设备的使用会影响结果，不能据此认定官方调整了额度。</div>`;
+   sizeBars($('cmpResults'));
  }
  async function exportComparison(){
    const lines=[['对比组别','模型','周期或汇总','套餐','有效百分点','跳过百分点（整轮）','排除混用点数','每1% Token','满周Token','月Token','满周等值Credits','满周API等值元','每月API等值元','缓存命中率%','可信度','缺口较多','来源','汇率','满周Token相对基准%']];

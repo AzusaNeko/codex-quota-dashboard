@@ -38,7 +38,7 @@ const projectPage=(()=>{
    };
    const note=showCost?' · 标准 API 等值 · 1 美元 ≈ '+fx+' 元':'';
    const qty=n=>'<td class="num" title="'+num(n)+' Token">'+fmt(n)+'</td>';
-   const share=(v,style)=>'<td class="num"><div class="pShare '+style+'"><i><b style="width:'+((v||0)*100)+'%"></b></i>'+percent(v)+'</div></td>';
+   const share=(v,style)=>'<td class="num"><div class="pShare '+style+'"><i><b data-bar-width="'+((v||0)*100)+'"></b></i>'+percent(v)+'</div></td>';
    const grouped=$('pBreakdown');
    grouped.innerHTML=`<summary>${reverse?'模型在各项目的分布':'模型用量对比'} <span>${rows.length} 个${dimension} · ${title} ${fmt(total.n)} Token${note}</span>${showCost&&total.unknown?'<strong>'+fmt(total.unknown)+' Token 未计价</strong>':''}</summary>
    <div class="between pModelTools"><div class="pSegments">${Object.entries(scopes).map(([id,[caption]])=>'<button data-span="'+id+'" aria-pressed="'+(modelScope===id)+'">'+caption+'</button>').join('')}</div>
@@ -48,6 +48,7 @@ const projectPage=(()=>{
    <tbody>${rows.map((a,i)=>'<tr><td><span class="pRankNo">'+(i+1)+'</span>'+rowLabel(a,i)+'</td>'+qty(a.n)+share(a.share,'')+(modelScope==='today'?'<td class="num">'+weekLine(reverse?a.key:focus.key,a.model)+'</td>':'')+(showCost?'<td class="num">'+priceLine(a)+'</td>'+share(a.costShare,'inCost'):'')+
      (a.requests?qty(a.i)+qty(a.c)+qty(a.o)+'<td class="num">'+num(a.requests)+'</td>':'<td colspan="4">缺少分项</td>')+'</tr>').join('')||'<tr><td class="empty" colspan="'+((showCost?9:7)+(modelScope==='today'?1:0))+'">该时段暂无用量</td></tr>'}</tbody></table></div>
    <p>${esc(focus.name)} · ${start?(start===stop?stop:start+' 至 '+stop):'截至 '+stop} · ${reverse?'占比按该模型在本时段已归属项目的 Token 合计计算，仅列出有用量的项目。':'总 Token 包含普通输入、缓存输入和输出。'}${showCost?'费用占比仅计已定价模型，按标准价逐次折算，含长上下文差价，不含加速、工具和额外缓存写入费。非实际扣款。':''}</p>`;
+   sizeBars(grouped);
    for(const b of grouped.querySelectorAll('[data-row]'))b.onclick=()=>{
      const row=rows[Number(b.dataset.row)];
      if(reverse)pickProject(row.key);else pickModel(row.model);
@@ -115,6 +116,7 @@ const projectPage=(()=>{
  }
  function render(resetScroll=false){
    if(!enabled)return;
+   $('tip').hidden=true;
    if(!$('pContent'))frame();
    resize?.disconnect();
    const d=data?.projects;
@@ -160,7 +162,7 @@ const projectPage=(()=>{
    <details id="pBreakdown" class="panel" ${($('pBreakdown')?.dataset.key===context?$('pBreakdown').open:reverse||key!=='all')?'open':''} data-key="${esc(context)}"></details>
    <section class="panel pHeat"><div class="between pHeatHead"><div><h2>开发强度日历</h2><p id="pCaption">${esc(focus.name)} · ${chart.keys.length} 个活跃日 · 区间用量 ${fmt(chart.total)} Token</p></div>
    <div class="toolbar"><button id="pToday" class="btn">今天</button><select id="pRange" aria-label="日历范围">${option('half','近 26 周')+option('year','近 365 天')+years.map(y=>option(y,y+' 年')).join('')}</select></div></div>
-   <div class="pHeatBody"><div class="pCells"><div id="pScroller"><div class="pGrid ${chart.n>30?'pAnnual':''}" id="pGrid" style="--weeks:${chart.n};--side:${chart.n>30?'10px':'12px'}"></div></div>
+   <div class="pHeatBody"><div class="pCells"><div id="pScroller"><div class="pGrid ${chart.n>30?'pAnnual':''}" id="pGrid"></div></div>
    <div class="between pLegend"><span>颜色按本区间有用量的日期分档</span><span>少 ${[0,1,2,3,4].map(l=>'<i class="pLevel'+l+'"></i>').join('')} 多</span></div>
    </div><div id="pFocus"></div></div></section>
    <section class="panel pTable"><div class="between rowhead"><h2>${reverse?esc(focus.name)+' · ':''}项目明细<span class="count" id="pCount"></span></h2><div class="toolbar">
@@ -221,8 +223,12 @@ const projectPage=(()=>{
    const show=b=>{
      const tip=$('tip'),rect=b.getBoundingClientRect();
      tip.textContent=b.getAttribute('aria-label');tip.hidden=false;
-     tip.style.left=Math.min(innerWidth-tip.offsetWidth-8,Math.max(5,rect.left-tip.offsetWidth/2))+'px';
-     tip.style.top=Math.max(6,rect.top-tip.offsetHeight-7)+'px';
+     const panel=grid.closest('.pHeat').getBoundingClientRect();
+     const left=Math.max(6,panel.left+6),right=Math.min(document.documentElement.clientWidth,panel.right)-6;
+     const center=rect.left+rect.width/2;
+     tip.style.left=Math.max(left,Math.min(center-tip.offsetWidth/2,right-tip.offsetWidth))+'px';
+     const above=rect.top-tip.offsetHeight-7;
+     tip.style.top=(above>=6?above:Math.min(rect.bottom+7,innerHeight-tip.offsetHeight-6))+'px';
    };
    const hide=()=>$('tip').hidden=true;
    grid.onpointerover=e=>{if(e.target.dataset.day)show(e.target)};
@@ -242,7 +248,8 @@ const projectPage=(()=>{
    const best=chart.keys.slice(0,3);
    $('pFocus').innerHTML=`<div class="between"><strong>${dateTitle(day)}</strong><small>${ranking<0?'无记录':'区间第 '+(ranking+1)+' 位'}</small></div>
    <div class="pDaily" title="${num(v)} Token">${tok(v,true)} <em>Token</em>${priceLine(focus.price.days[day])}</div><div class="pRankTitle">用量最高的日期</div>
-   ${best.map((d,i)=>`<button class="pRank" data-peak="${d}" title="${d} · ${num(focus.days[d])} Token"><span>${i+1}</span>${dateLabel(d)}<i><b style="width:${focus.days[d]*100/focus.days[best[0]]}%"></b></i><strong>${fmt(focus.days[d])}</strong></button>`).join('')||'<small>该区间暂无记录</small>'}`;
+   ${best.map((d,i)=>`<button class="pRank" data-peak="${d}" title="${d} · ${num(focus.days[d])} Token"><span>${i+1}</span>${dateLabel(d)}<i><b data-bar-width="${focus.days[d]*100/focus.days[best[0]]}"></b></i><strong>${fmt(focus.days[d])}</strong></button>`).join('')||'<small>该区间暂无记录</small>'}`;
+   sizeBars($('pFocus'));
    $('pFocus').onclick=e=>{const b=e.target.closest('[data-peak]');if(b)pickDay(b.dataset.peak,true)};
  }
  function listed(){
@@ -255,9 +262,10 @@ const projectPage=(()=>{
    $('pPickedHead').textContent='选中日 '+dateLabel(day);
    const column=(n,a)=>'<td class="num" title="'+num(n)+' Token">'+fmt(n)+priceLine(a)+'</td>';
    $('pRows').innerHTML=entries.map(p=>`<tr class="${!reverse&&key===p.key?'pSelected':''}" data-pkey="${p.key}">
-    <td><button class="pName" title="查看 ${esc(p.name)} 的日历">${esc(p.name)}</button><div class="pMeter"><i style="width:${100*p.total/max}%"></i></div></td>
+    <td><button class="pName" title="查看 ${esc(p.name)} 的日历">${esc(p.name)}</button><div class="pMeter"><i data-bar-width="${100*p.total/max}"></i></div></td>
     ${column(p.today,p.price.today)}<td class="num">${weekLine(p.key)}</td>${column(p.past,p.price.past)}${column(p.total,p.price.total)}${column(dayValue(p),p.price.days[day])}
     <td class="num">${p.count}</td><td>${p.peak?'<button class="link" data-peak="'+p.peak+'">'+p.peak+'</button>':'—'}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">没有匹配的项目</td></tr>';
+   sizeBars($('pRows'));
    $('pRows').onclick=e=>{
      const row=e.target.closest('[data-pkey]');if(!row)return;
      if(e.target.dataset.peak){day=e.target.dataset.peak;period=day.slice(0,4);mode='picked'}

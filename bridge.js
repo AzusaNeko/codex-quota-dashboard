@@ -39,13 +39,33 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
      expect(document.getElementById('pSelect').selectedOptions[0].textContent==='Demo','restored project');
      await log('PASS');return;
    }
+   const mini=document.querySelector('.mini i');
+   expect(mini&&Math.abs(mini.getBoundingClientRect().width/mini.parentElement.getBoundingClientRect().width-.05)<.015,'weekly progress width');
+   const bar=document.querySelector('.bar .column');
+   expect(bar&&bar.offsetHeight>3,'period chart height');
    await log('overview ready');
    click('compareModel');expect(document.getElementById('modelCompare').open,'compare');click('cmpClose');
    click('calendar');expect(document.querySelector('.calday'),'calendar');click('close');openCalendar(true);expect(document.querySelector('.nextreset'),'forecast');click('close');await log('calendar and comparison');
    click('options');await wait(()=>document.getElementById('compactOption'));
    click('compactOption');await wait(()=>optionsState?.compact);click('compactOption');await wait(()=>!optionsState.compact);click('close');
    await log('compact mode');click('projectTab');document.querySelector('.pName').click();document.querySelector('.pRank').click();
-   expect(document.querySelectorAll('.pDay').length===182,'heatmap');
+   function checkCalendar(count){
+     const grid=document.querySelector('#pGrid');
+     const days=Array.from(grid.querySelectorAll('.pDay'));
+     const weeks=grid.querySelectorAll('.pWeek').length;
+     const boxes=days.map(d=>d.getBoundingClientRect());
+     const columns=new Set(boxes.map(b=>Math.round(b.left)));
+     const rows=new Set(boxes.map(b=>Math.round(b.top)));
+     expect(days.length===count&&columns.size===weeks&&rows.size===7,'calendar grid '+count+' days, '+columns.size+' columns by '+rows.size+' rows');
+     expect(boxes.every(b=>b.width>=9&&b.height>=12&&b.width<4*b.height)&&grid.offsetHeight<270,'calendar cell geometry');
+     expect(grid.querySelectorAll('[aria-pressed=true]').length===1,'calendar selection');
+   }
+   checkCalendar(182);
+   const range=document.getElementById('pRange');
+   range.value='year';range.dispatchEvent(new Event('change'));
+   checkCalendar(365);
+   click('pToday');checkCalendar(182);
+   await log('calendar grid verified, 26 weeks and 365 days');
    expect(document.querySelector('.pWeekShare').textContent.includes('今日占周额度'),'weekly share');
    click('pCostToggle');expect(document.querySelectorAll('.pCard .pCost')[2].textContent==='¥0.10','price');click('pCostToggle');
    document.querySelector('.pDrill').click();expect(document.querySelector('.pDistribution .pShare').textContent==='100.0%','shares');
