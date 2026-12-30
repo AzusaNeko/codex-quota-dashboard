@@ -1,20 +1,30 @@
-#resetTime{margin-left:auto;display:flex;align-items:center;gap:6px;min-height:var(--ctrl);white-space:nowrap;color:var(--muted);font-size:13px}
+#overviewMeta,#todayUsage,#resetTime{display:flex;align-items:center;gap:6px;white-space:nowrap}
+#overviewMeta{margin-left:auto;min-height:var(--ctrl);color:var(--muted);font-size:13px;gap:14px}
+#todayUsage{padding-right:14px;border-right:1px solid var(--line);line-height:16px}
+#todayUsage strong{color:var(--ink);font-weight:600}
+#todayUsage .tokenUnit{margin-left:-3px}
 #resetTime>span:first-child{display:inline-flex}
 #resetTime time{font-weight:550;color:var(--ink);font-variant-numeric:tabular-nums}
-@media(min-width:780px) and (max-width:1200px){
+@media(min-width:780px) and (max-width:1260px){
  .filterbar:has(#resetTime:not([hidden])) #clearFilters span{display:none}
  .filterbar:has(#resetTime:not([hidden])) #clearFilters{margin:0;width:24px;height:var(--ctrl)}
 }
 @media(min-width:780px) and (max-width:960px){
- .filterbar:has(#resetTime:not([hidden])){gap:6px}
- #filters:has(#resetTime:not([hidden]))>.control select{padding-inline:29px 22px}
+ .filterbar:has(#resetTime:not([hidden])){gap:5px}
+ #filters:has(#resetTime:not([hidden]))>.control .ico{display:none}
+ #filters:has(#resetTime:not([hidden]))>.control select{padding-inline:8px 20px}
  #filters:has(#resetTime:not([hidden]))>.control:after{right:9px}
- #filters #plan,#filters #range{width:106px;min-width:0}
- #filters #account,#filters #modelFilter{max-width:142px}
- #resetTime{gap:4px}
+ #filters:has(#resetTime:not([hidden])) #plan,#filters:has(#resetTime:not([hidden])) #range{width:84px;min-width:0}
+ #filters #account,#filters #modelFilter{max-width:115px}
+ #resetTime,#todayUsage{gap:4px}
+ #overviewMeta{gap:8px}
+ #todayUsage{padding-right:8px}
+ #todayUsage .tokenUnit{display:none}
 }
 @media(max-width:779px){
- #resetTime{min-height:24px}
+ #overviewMeta{min-height:24px;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+ #todayUsage{padding-right:8px}
+ #todayUsage .tokenUnit{display:none}
 }
 .analysis{--plot-height:clamp(105px,14vh,165px);overflow:hidden}
 .kpis,.historySummary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}

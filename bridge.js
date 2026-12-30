@@ -46,7 +46,9 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
    const reset=document.getElementById('resetTime');
    expect(reset.closest('#filters')&&!reset.hidden&&document.getElementById('resetAt').textContent===dt(list()[0].end),'reset in top filter row');
    expect(!document.querySelector('[data-kpi=remaining] .metricNote'),'no duplicate reset note');
-   expect(document.querySelector('[data-kpi=n] .metricNote')?.textContent.includes('今日累计'),'calendar day token label');
+   const todayLabel=document.getElementById('todayUsage');
+   expect(!todayLabel.hidden&&todayLabel.nextElementSibling===reset&&todayLabel.getBoundingClientRect().right<reset.getBoundingClientRect().left,'today before reset');
+   expect(!document.querySelector('[data-kpi=n] .metricNote'),'no duplicated daily token label');
    const mini=document.querySelector('.mini i');
    expect(mini&&Math.abs(mini.getBoundingClientRect().width/mini.parentElement.getBoundingClientRect().width-.05)<.015,'weekly progress width');
    const bar=document.querySelector('.bar .column');

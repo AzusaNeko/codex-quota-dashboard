@@ -48,7 +48,8 @@ function gridPlot(axis,items,minWidth,scrollId){
 }
 function showResetTime(r){
  const host=$('resetTime'),label=$('resetLabel'),date=$('resetAt');
- host.hidden=!r;
+ $('overviewMeta').hidden=host.hidden=!r;
+ $('todayUsage').hidden=!r||!active(r);
  if(!r)return;
  const pending=r.rollingZero?.pending;
  label.textContent=pending?'重置时间待定':active(r)?'下次重置':'原定重置';
@@ -66,6 +67,8 @@ function overviewPanel(r){
  const today=isoDay(now());
  const todayCalls=list().flatMap(p=>p.days).filter(([d])=>d===today);
  const todayTotal=todayCalls.reduce((sum,[,part])=>sum+part.n,0);
+ $('todayTotal').textContent=todayCalls.length?tok(todayTotal):'—';
+ $('todayUsage').title=todayCalls.length?'今日累计 '+num(todayTotal)+' Token · 北京时间 00:00 起，含重置前用量':'今日暂无本机计量调用';
  const tag=label=>'<span class="sourceBadge">'+label+'</span>';
  const todayInPeriod=r.days.find(([day])=>day===today)?.[1].n||0;
  const earlier=todayTotal-todayInPeriod;
@@ -78,7 +81,7 @@ function overviewPanel(r){
  return `<section class="panel analysis" aria-label="周期指标">
  <div class="kpis">
    ${kpi('remaining',ended?'末次剩余':'剩余额度',neat(100-r.pc)+'<span>%</span>','',plan(r)+' · '+source+'读数 '+stamp(r.last)+' · 已用 '+neat(r.pc)+'% · '+next,tag(source))}
-   ${kpi('n',ended?'该轮已用 Token':'本轮已用 Token',a.requests?tok(a.n,true):'—',ended?'':todayCalls.length?'今日累计 '+tok(todayTotal):'今日暂无记录',
+   ${kpi('n',ended?'该轮已用 Token':'本轮已用 Token',a.requests?tok(a.n,true):'—','',
      (a.requests?num(a.n)+' Token · '+num(a.requests)+' 次调用':'暂无本机计量')+(!ended&&todayCalls.length?' · 今日累计 '+num(todayTotal)+' Token（北京时间 00:00 起）':''))}
    ${kpi('money','API 等值',money(price),!a.requests?'':price==null?'未定价':a.unknown?'部分未定价':'',price==null?'无可用金额':money(price)+' · 1 美元 = '+fx+' 元',tag('估算'))}
    ${kpi('est','满周 Token 估算',r.est?tok(r.est.n,true):'—',
