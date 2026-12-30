@@ -45,12 +45,8 @@ const usageChart=(()=>{
    return {high:steps*scale,steps};
  }
  function panel(view,id,reverse,showCost,visible){
-   const keys=['n','requests','cache',reverse?(showCost?'usd':'active'):'heat'];
+   const keys=['n','requests','cache',showCost?'usd':'active'];
    const cards=keys.map(k=>{
-     if(k==='heat'){
-       const grid=Array.from({length:12},(_,i)=>'<rect x="'+(2+5.2*(i%4))+'" y="'+(5+5.2*Math.floor(i/4))+'" width="4" height="4" rx="1" class="pLevel'+[1,2,0,2,2,4,2,1,0,2,3,4][i]+'"/>').join('');
-       return '<div class="kpi heatChoice"><span class="metricLabel">热力图</span><button class="metric" data-stat="heat" aria-label="热力图" aria-pressed="'+(id==='heat')+'" aria-controls="pPlot"><svg viewBox="0 0 24 24" aria-hidden="true">'+grid+'</svg></button></div>';
-     }
      const value=view.total[k];
      return metricTile({id:k,name:name(k,reverse),value:chartText(k,value),badge:k==='usd'?'<span class="sourceBadge">估算</span>':'',
        title:value==null?'缺少可用分项':text(k,value,true),hint:hints[k],selected:k===id,project:true});
@@ -115,7 +111,7 @@ const usageChart=(()=>{
    const extra=id!=='n'&&v.n!=null?'\n'+text('n',v.n,true):id==='n'&&v.requests!=null?'\n'+num(v.requests)+' 次请求':'';
    showTip(el,b.title+'\n'+labels[id]+'　'+text(id,v[id],true)+extra);
  }
- function detail(bin,showCost){
+ function detail(bin,showCost,project=false){
    const a=bin.values,parts=usageView.groups(bin.parts,'detail',a);
    const qty=n=>n==null?'—':num(n);
    const extra=showCost?line('API 等值（估算）',money(a.usd)):'';
@@ -123,7 +119,7 @@ const usageChart=(()=>{
     parts.map(p=>'<tr><td>'+p.time.slice(0,16)+'</td><td class="wrapName">'+esc(p.name)+'</td><td><code>'+esc(p.model)+'</code></td><td class="num">'+num(p.n)+'</td><td class="num">'+qty(p.requests)+'</td></tr>').join('')+
     '</tbody></table></div>':'<p>'+(a.n==null?'该时段缺少可用记录。':'该时段未记录到用量。')+'</p>';
    modal(bin.title,line('Token 用量',qty(a.n))+line('请求次数',qty(a.requests))+
-     line('普通输入 / 缓存输入 / 输出',[a.i,a.c,a.o].map(qty).join(' / '))+line('缓存命中率',text('cache',a.cache))+extra+table,'usageDetail');
+     line('普通输入 / 缓存输入 / 输出',[a.i,a.c,a.o].map(qty).join(' / '))+line('缓存命中率',project?projectCalendarMath.percentage(a.cache,true):text('cache',a.cache))+extra+table,'usageDetail');
  }
  return {draw,panel,tip,detail,hints};
 })();

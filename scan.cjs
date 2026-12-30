@@ -80,12 +80,20 @@ function indexFile(file){
       }else errors++;
     }
     if(valid||tokens){
+      // Preserve the existing five-component token fingerprint. Optional
+      // counters are metadata, never part of deduplication or total_tokens.
+      const extra={};
+      if(tokens){
+        if(Number.isSafeInteger(u.cache_write_input_tokens)&&u.cache_write_input_tokens>=0)
+          extra.cacheWrite=u.cache_write_input_tokens;
+        if(u.cached_input_tokens==null)extra.cacheReadMissing=true;
+      }
       const current=[limits.account_id,limits.accountId,a.account_id,a.accountId].find(v=>typeof v==='string'&&v.trim());
       const kind=valid&&plan?(['team','business','enterprise'].includes(plan)?'team':'personal'):'';
       if(!initialKind&&kind)initialKind=kind;
       const switched=!!kind&&initialKind!==kind;
       events.push([t,current?hash(current):account,model,valid?plan:'',valid?w.resets_at:0,valid?w.used_percent:null,tokens,
-        {user,switched,explicit:!!current}]);
+        {user,switched,explicit:!!current,...extra}]);
     }
   }
   return {events,errors};
@@ -109,8 +117,8 @@ function scan(root,cache,report=()=>{}){
     try{
       let obj;
       try{obj=JSON.parse(fs.readFileSync(target,'utf8'))}catch{}
-      if(obj?.key!==key||obj.errors||!Array.isArray(obj.events)){
-        obj={key,...indexFile(file)};reads++;
+      if(obj?.key!==key||obj.usageSchema!==2||obj.errors||!Array.isArray(obj.events)){
+        obj={key,usageSchema:2,...indexFile(file)};reads++;
         const tmp=target+'.'+process.pid+'.tmp';
         fs.writeFileSync(tmp,JSON.stringify(obj));fs.renameSync(tmp,target);
       }

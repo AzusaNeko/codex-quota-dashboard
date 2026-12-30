@@ -1,0 +1,126 @@
+
+/* On smaller windows, keep every week visible and move the date summary
+   below the calendar instead of shrinking or scrolling individual days. */
+#projectCalendar{container:project-map / inline-size}
+#projectCalendar .shortRange .pBlank{border:1px dashed var(--rule);border-radius:5px}
+@container project-map (max-width:800px){
+ #projectCalendar .pHeatBody:has(.pAnnual){grid-template-columns:minmax(0,1fr);gap:7px}
+ #projectCalendar .pHeatBody:has(.pAnnual) #pFocus{
+   display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,.92fr);gap:0 20px;
+   border-left:none;border-top:1px solid var(--rule);padding:8px 0 0;margin:0
+ }
+ #projectCalendar .pHeatBody:has(.pAnnual) #pFocus>*{grid-column:1}
+ #projectCalendar .pHeatBody:has(.pAnnual) #pFocus .pRankTitle{grid-column:2;grid-row:1;border:0;padding:0}
+ #projectCalendar .pHeatBody:has(.pAnnual) #pFocus .mapRanks{grid-column:2;grid-row:2/5}
+}
+@container project-map (max-width:580px){
+ #projectCalendar .pGrid.pAnnual{grid-auto-columns:minmax(6px,1fr);--heat-gap:1.5px!important}
+ #projectCalendar .pGrid.pAnnual .pMonth{font-size:11px}
+}
+@container project-map (max-width:430px){
+ #projectCalendar .pHeatBody:has(.pAnnual) #pFocus{display:flex}
+}
+/* Project summary and its one calendar share a panel. Model analysis keeps
+   its independent four-card chart and compact-rail breakpoints. */
+#projectSummary{flex:none;overflow:hidden}
+#projectSummary .projectKpis{grid-template-columns:repeat(3,minmax(0,1fr));position:relative;border-bottom:1px solid var(--line);--slot:0}
+#projectSummary .projectKpis:has([data-stat=requests][aria-checked=true]){--slot:1}
+#projectSummary .projectKpis:has([data-stat=cache][aria-checked=true]){--slot:2}
+#projectSummary .projectKpis:after{content:"";position:absolute;bottom:-1px;left:0;width:calc(100% / 3);height:2px;border-radius:2px;pointer-events:none;background:var(--ink);transform:translateX(calc(var(--slot) * 100%));transition:transform var(--motion-medium) var(--ease-standard)}
+#projectSummary .kpi{border:0;padding:15px var(--inner) 14px;gap:3px}
+#projectSummary .big{line-height:1.24;display:inline-block;position:relative;z-index:1}
+#projectSummary .metric[aria-checked=true] .big,#projectSummary .kpi:has([aria-checked=true]) .metricLabel{color:var(--ink)}
+#projectSummary .metric[aria-checked=true] .big{font-weight:650}
+#projectSummary .chartDivider{z-index:2}
+#projectSummary:has(#pToggleDetails[aria-expanded=false]) .chartDivider{margin-top:-1px;background:transparent}
+#projectSummary #pToggleDetails{background:var(--canvas);border-color:var(--line);box-shadow:0 1px 2px #18181b06}
+#projectSummary #pToggleDetails:hover{color:var(--ink);background:var(--hover)}
+#projectSummary .projectParts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:12px 0 15px}
+.projectPart{min-width:0;padding:0 var(--inner);display:flex;align-items:flex-start;flex-direction:column;gap:4px}
+.projectPart .metricLabel{font-size:13px}
+#projectSummary .projectPart .big{font-size:20px;letter-spacing:-.25px;font-weight:550;color:var(--ink)}
+.projectPart .infoBtn .ico{width:13px;height:13px}
+#projectSummary .metricHeading{white-space:nowrap;flex-wrap:nowrap}
+#projectSummary .metric{cursor:pointer}
+#projectSummary [data-exact]{font-variant-numeric:tabular-nums}
+#projectNumberTip{position:fixed;pointer-events:none;display:block;z-index:20;visibility:visible;opacity:1;white-space:nowrap;
+ width:max-content;padding:6px 11px;line-height:18px;background:#232326;color:#fff;font-size:13px;font-variant-numeric:tabular-nums;
+ border-radius:9px;box-shadow:0 3px 12px #18181b26;transition:opacity 75ms ease-out}
+#projectNumberTip[hidden]{display:block!important;visibility:hidden;opacity:0;transition:opacity 75ms ease-out,visibility 0s linear 75ms}
+#projectCalendar{padding:15px var(--inner) 12px}
+#projectCalendar #pCaption{font-size:14px;color:var(--ink);font-weight:550}
+#projectCalendar .pHeatHead{min-height:29px}
+#projectCalendar .btn{height:29px;font-size:12px}
+#projectCalendar .pHeatBody{margin-top:8px;grid-template-columns:minmax(0,1fr) clamp(218px,22%,290px);align-items:stretch;gap:var(--inner)}
+#projectCalendar .pCells{justify-content:center}
+#projectCalendar #pScroller{overflow-y:hidden;overflow-x:auto;padding:4px 3px 5px}
+#projectCalendar .pGrid{grid-auto-columns:minmax(8px,1fr);margin-right:1px}
+#projectCalendar .pDay{transition:background-color 230ms var(--ease-standard),box-shadow var(--ease),outline-color var(--ease)}
+#projectCalendar .pDay:hover{box-shadow:inset 0 0 0 1px #0e749099;outline:1px solid #075d72}
+#projectCalendar .pDay:is(:focus-visible,[aria-pressed=true]){outline:2px solid var(--ink);outline-offset:1px}
+#projectCalendar .pDay.pLevel0{color:var(--muted)}
+#projectCalendar .pDay.pLevel3,#projectCalendar .pDay.pLevel4{color:white}
+#projectCalendar .pMonth{min-width:0;white-space:nowrap;overflow:visible}
+#projectCalendar .pWeek:last-child .pMonth{justify-self:end}
+#projectCalendar .shortRange{grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-flow:row;gap:5px;--day-size:clamp(23px,3.9vh,37px)}
+#projectCalendar .shortWeek{color:var(--muted);font-size:12px;line-height:20px;text-align:center}
+#projectCalendar .shortRange .pDay{font-size:12px;border-radius:5px;text-align:center;font-weight:500;letter-spacing:-.1px}
+#projectCalendar .shortRange .pLevel3{background-color:#0a869b}
+#projectCalendar .shortRange .pBlank{background:var(--canvas)}
+#projectCalendar .pLegend{margin-top:9px;min-height:20px}
+#projectCalendar .pLegend .calendarScope{gap:10px;flex-wrap:wrap}
+#projectCalendar #pAnalyzeRange{color:var(--accent)}
+#projectCalendar #pFocus{display:flex;flex-direction:column;justify-content:flex-start;padding-top:1px}
+#projectCalendar .pDayMetric{display:grid;grid-template-rows:17px 30px;gap:0;margin-top:5px}
+#projectCalendar .pDayMetricLabel{font-size:12px;color:var(--muted)}
+#projectCalendar .pDaily{margin:0;font-size:clamp(15px,1.42vw,20px);line-height:30px;white-space:nowrap;letter-spacing:-.25px}
+#projectCalendar .pDailyRank{margin:0 0 7px;color:var(--muted);font-size:12px}
+#projectCalendar .pDailyParts{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;margin:0 0 9px}
+#projectCalendar .pDailyParts>div{display:grid;gap:1px;min-width:0}
+#projectCalendar .pDailyParts span{color:var(--muted)}
+#projectCalendar .pDailyParts b{font-size:12px;overflow-wrap:anywhere;min-width:0}
+#projectCalendar .pRankTitle{padding:7px 0 2px}
+#projectCalendar .pRank{grid-template-columns:16px auto minmax(0,1fr);align-items:center;height:26px;padding:3px 0;text-align:left}
+#projectCalendar .pRank:hover{background:var(--hover);text-decoration:none;border-radius:4px}
+#projectCalendar .pRank strong{color:var(--ink);font-weight:550;font-variant-numeric:tabular-nums}
+#projectCalendar .mapRanks{min-height:78px}
+#projectCalendar .pDayActions{margin-top:6px;gap:7px}
+.projectOnly .tablePanel{min-height:148px}
+#projectTools .projectTime select{min-width:138px;max-width:168px}
+#projectTools #pReset{flex:none}
+.projectOnly .pDay:active{box-shadow:inset 0 0 0 2px var(--accent)}
+@media(max-height:790px){
+ #projectSummary .kpi{padding-block:12px}
+ #projectSummary .projectParts{padding-block:10px 13px}
+ #projectCalendar{padding-block:12px 9px}
+ #projectCalendar .pHeatBody{margin-top:5px}
+ #projectCalendar .pDayActions{margin-top:4px}
+ #projectCalendar .pRank{height:24px}
+ #projectCalendar .mapRanks{min-height:72px}
+}
+@media(max-width:1090px){
+ #projectSummary .kpi,.projectPart{padding-inline:12px}
+ #projectSummary .metricHeading{gap:4px}
+ #projectCalendar .pHeatBody{grid-template-columns:minmax(0,1fr) 215px;gap:12px}
+ #projectCalendar #pFocus{padding-left:12px}
+ #projectCalendar .pDaily{font-size:16px}
+}
+@media(max-width:779px){
+ #projectSummary .kpi,.projectPart{padding-inline:9px}
+ #projectSummary .metricLabel{font-size:12px}
+ #projectSummary .big{font-size:clamp(16px,3.65vw,24px)}
+ #projectSummary .projectPart .big{font-size:16px}
+ #projectCalendar .pHeatBody{display:block}
+ #projectCalendar #pFocus{padding:10px 0 0;margin-top:9px;border-left:none;border-top:1px solid var(--line)}
+ #projectCalendar .pRank{height:25px}
+ #projectCalendar .pDayActions{justify-content:flex-end}
+}
+@media(max-width:480px){
+ #projectSummary .metricHeading{gap:1px}
+ #projectSummary .metricLabel{font-size:11px}
+ #projectSummary .kpi,.projectPart{padding-inline:5px}
+ #projectSummary .projectPart .big{font-size:14px}
+ #projectCalendar .shortRange .pDay{font-size:10px}
+}
+html[data-motion=reduced] #projectSummary .projectKpis:after{transition:none}
+html[data-motion=reduced] #projectCalendar .pDay{transition-duration:90ms}

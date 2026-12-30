@@ -176,25 +176,34 @@ function accumulator(index,updated){
  const slots=new Map();
  const projects=new Map(index.items.map(p=>[p.key,{key:p.key,name:p.name,days:{},inferred:0,guessDays:{},pricing:new Map()}]));
  let attributed=0,excluded=0;
- function record(time,key,guess,model,{n,usd,unknown,i,c,o}){
+ function addCache(group,meta){
+   // A partial count is not a complete measurement, even when the known sum is zero.
+   const value=meta?.cacheWrite;
+   if(group.cacheWrite!==null)group.cacheWrite=Number.isSafeInteger(value)&&value>=0?(group.cacheWrite||0)+value:null;
+   if(meta?.cacheReadMissing)group.cacheReadMissing=true;
+ }
+ function record(time,key,guess,model,{n,usd,unknown,i,c,o},meta){
    const row=projects.get(key);
    if(!row){excluded+=n;return}
+   const day=isoDay(time);
    if(time>=since&&time<=updated){
      const addSlot=(scope,offset)=>{
        const slot=Math.min(23,Math.floor(offset/hour));
-       const id=[key,model,+!!guess,scope,slot].join('|');
+       // A rolling hour can straddle Beijing midnight. Keep both calendar
+       // dates while preserving the existing hourly grouping for model analysis.
+       const id=[key,model,+!!guess,scope,slot,day].join('|');
        let part=slots.get(id);
        if(!part){
-         part={key,model,inferred:!!guess,scope,slot,n:0,usd:0,unknown:0,i:0,c:0,o:0,requests:0};
+         part={key,day,model,inferred:!!guess,scope,slot,n:0,usd:0,unknown:0,i:0,c:0,o:0,requests:0};
          slots.set(id,part);
        }
+       addCache(part,meta);
        part.i+=i;part.c+=c;part.o+=o;part.requests++;
        part.n+=n;part.usd+=usd;part.unknown+=unknown;
      };
      addSlot('24h',time-since);
      if(time>=midnight)addSlot('today',time-midnight);
    }
-   const day=isoDay(time);
    row.days[day]=(row.days[day]||0)+n;attributed+=n;
    const id=day+'|'+Number(!!guess)+'|'+model;
    let group=row.pricing.get(id);
@@ -202,6 +211,7 @@ function accumulator(index,updated){
      group={day,model,inferred:!!guess,n:0,usd:0,unknown:0,i:0,c:0,o:0,requests:0};
      row.pricing.set(id,group);
    }
+   addCache(group,meta);
    group.i+=i;group.c+=c;group.o+=o;group.requests++;
    group.n+=n;group.usd+=usd;group.unknown+=unknown;
    if(guess){row.inferred+=n;row.guessDays[day]=(row.guessDays[day]||0)+n}

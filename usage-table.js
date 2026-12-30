@@ -56,7 +56,7 @@ function createUsageTable(onDrill,openHeat,quotaFields,quotaColumns){
    if(k==='usd')return '<span title="'+(r.unknown?num(r.unknown)+' Token 未定价':'人民币估算')+'">'+(r.unknown?'部分 ':'')+money(v)+'</span>';
    if(k==='quota')return ctx.weekLine(...scopeKeys(r));
    if(k==='share'||k==='costShare')return share(v,k==='share'?'':'inCost');
-   if(k==='cache')return neat(v)+'%';
+   if(k==='cache')return ctx.byModel?neat(v)+'%':projectCalendarMath.percentage(v,tab==='detail');
    if(k==='requests')return num(v);
    return '<span title="'+num(v)+' Token">'+tok(v)+'</span>';
  }
@@ -86,7 +86,7 @@ function createUsageTable(onDrill,openHeat,quotaFields,quotaColumns){
      const tr=e.target.closest('[data-usage-row]');if(!tr)return;
      const row=rows[Number(tr.dataset.usageRow)],drill=e.target.closest('[data-drill]');
      if(drill)onDrill(drill.dataset.drill,row);
-     else usageChart.detail({values:row,parts:row.parts,title:tab==='detail'?row.time:tab==='model'?row.model:row.name},ctx.showCost);
+     else usageChart.detail({values:row,parts:row.parts,title:tab==='detail'?row.time:tab==='model'?row.model:row.name},ctx.showCost,!ctx.byModel);
    };
    $('pUsageHead').onclick=e=>{
      const b=e.target.closest('[data-usage-sort]');if(!b)return;
@@ -109,12 +109,14 @@ function createUsageTable(onDrill,openHeat,quotaFields,quotaColumns){
    title.push('起始时间','截止时间','总Token','用量占比','普通输入','缓存输入','输出','请求数','缓存命中率','含推断工作树');
    if(ctx.showCost)title.push('API等值（元）','已计价金额占比','未计价Token','美元兑人民币汇率');
    if(ctx.scope==='today'&&!detail)title.push(...quotaColumns);
+   if(!ctx.byModel)title.push('缓存写入');
    const pct=n=>n==null?'':(n*100).toFixed(4)+'%';
    const data=rows.map(r=>{
      const cells=detail?[r.time,r.name,r.model,r.until]:[model?ctx.projectName:r.name,model?r.model:ctx.model||'全部模型'];
      cells.push(ctx.view.from,ctx.view.to,r.n,pct(r.share),r.i,r.c,r.o,r.requests,r.cache==null?'':r.cache.toFixed(4)+'%',ctx.include?'是':'否');
      if(ctx.showCost)cells.push(r.usd==null?'':(r.usd*fx).toFixed(4),pct(r.costShare),r.unknown,fx);
      if(ctx.scope==='today'&&!detail)cells.push(...quotaFields(...scopeKeys(r)));
+     if(!ctx.byModel)cells.push(r.cacheWrite??'');
      return cells;
    });
    return saveCsv([title,...data],labels[tab]);

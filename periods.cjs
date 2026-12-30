@@ -179,7 +179,7 @@ function groupRows(rows,meta,mapping,projectUsage){
    if(projectUsage&&e[6]&&e[2]!=='codex-auto-review'){
      const [key,inferred]=event[8]||[];
      // Long-context rates apply to the individual request, never the day's sum.
-     projectUsage.record(e[0],key,inferred,e[2],cost(e[2],e[6]));
+     projectUsage.record(e[0],key,inferred,e[2],cost(e[2],e[6]),event[7]);
    }
    if(!e[4]||e[5]===null){if(e[6]){unplaced++;flush(ac)}continue}
    if(e[2]==='@official'&&e[5]===0&&!e[6]&&Math.abs(e[4]*1000-week-e[0])<=10000){

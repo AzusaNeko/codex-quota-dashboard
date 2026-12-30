@@ -904,6 +904,87 @@ test('Project picker ranks seven Beijing calendar days including today without r
 });
 
 const usageView=require('./usage-view.cjs');
+const projectCalendar=require('./project-calendar.cjs');
+test('Project summary distinguishes exact cache reads, writes, zeroes and unknown counters',()=>{
+ const pc=projectCalendar;
+ const measured={n:120,i:50,c:50,o:20,requests:1,cacheWrite:0};
+ assert.equal(pc.totals([measured]).cacheWrite,0);
+ assert.equal(pc.totals([{...measured,cacheWrite:23}]).cacheWrite,23);
+ assert.equal(pc.totals([measured,{...measured,cacheWrite:undefined}]).cacheWrite,null);
+ assert.equal(pc.totals([{...measured,cacheReadMissing:true}]).cache,null);
+ assert.equal(pc.totals([{...measured,n:20,i:0,c:0}]).cache,null);
+ assert.equal(pc.totals([{...measured,n:70,c:0}]).cache,0);
+ const none=pc.totals([]);for(const key of ['n','i','o','requests','cache','c','cacheWrite'])assert.equal(none[key],null);
+ assert.equal(pc.totals([{n:5000}]).cache,null);
+ assert.equal(pc.totals([{n:5000}]).requests,null);
+});
+test('Project header abbreviations never round-trip into the precise hover text',()=>{
+ const pc=projectCalendar;
+ for(const [raw,short,exact] of [[981691,'982K','981,691'],[8281536,'8.28M','8,281,536'],[5468123456,'54.68亿','5,468,123,456']]){
+   assert.equal(pc.compact(raw),short);assert.equal(pc.exact('n',raw),exact);
+ }
+ assert.equal(pc.percentage(98.67060078664502),'98.67%');
+ assert.equal(pc.exact('cache',98.67060078664502),'98.6706%');
+ assert.equal(pc.percentage(100),'100.00%');assert.equal(pc.percentage(0,true),'0.0000%');
+ assert.equal(pc.percentage(null),'—');
+});
+test('One calendar uses weighted totals, preserves near-100% differences and excludes unavailable days',()=>{
+ const dates=['2026-12-01','2026-12-02','2026-12-03','2026-12-04'];
+ const parts=dates.map((day,i)=>({day,time:day,key:'project',name:'Demo',model:'m',i:4-i,c:99996+i,n:100000,o:0,requests:10-i,cacheWrite:i}));
+ parts.push({day:'2026-12-05',time:'2026-12-05',n:10,c:0,i:10,o:0,requests:1,cacheWrite:0});
+ const calendar=projectCalendar.project({from:dates[0],to:'2026-12-06',parts,unit:'day'});
+ assert.equal(calendar.view.total.cache,100*(99996+99997+99998+99999)/400010);
+ assert.equal(calendar.view.total.cacheWrite,6);
+ assert.equal(calendar.selected(dates[2]).total.requests,8);
+ assert.equal(calendar.selected('2026-12-06').total.cache,null);
+ assert.equal(calendar.metrics.cache.keys[0],dates[3]);assert.equal(calendar.metrics.requests.keys[0],dates[0]);
+ assert.equal(calendar.metrics.cache.level(null),0);
+ assert.equal(calendar.metrics.cache.level(0),1);
+ assert.equal(calendar.metrics.cache.level(99.999),4);
+ assert(new Set(dates.map(date=>calendar.metrics.cache.level(calendar.days.get(date).cache))).size>=3);
+});
+test('Project dates use a single Beijing range including leap years and custom bounds',()=>{
+ const p=projectCalendar,now='2026-12-30';
+ assert.equal(p.range('half',now).days,182);assert.equal(p.range('year',now).days,365);
+ assert.equal(p.range('2024',now).days,366);assert.equal(p.range('2026',now).stop,now);
+ assert.equal(p.range('custom',now,null,{from:'2026-12-03',to:'2026-12-05'}).days,3);
+ assert.equal(p.range('custom',now,null,{from:'2026-12-04',to:'2026-12-03'}),null);
+});
+test('Cache writes do not change quota cost, deduplication, project attribution or total Token',()=>{
+ const updated=Date.parse('2026-12-30T03:00:00Z'),t=updated-500;
+ const event=(time,total,write,model='m')=>[time,'owner',model,'pro',Math.floor(updated/1000)+1000,5,[total,100,50,20,0],{cacheWrite:write},['p',false]];
+ const rows=[event(t,120,16),event(t,120,50),event(t+1,240,0),event(t+2,360,9,'codex-auto-review')];
+ const data=summarize({rows,meta:{updated},projectIndex:{status:'ok',items:[{key:'p',name:'Demo'}]}});
+ assert.equal(data.meta.duplicates,1);assert.equal(data.projects.attributed,240);
+ const group=data.projects.items[0].pricing[0];assert.equal(group.cacheWrite,16);assert.equal(group.c,100);
+ assert.equal(data.accounts[0][0].tally.n,240);
+});
+test('A rolling slot crossing Beijing midnight is attributed to the real days in both snapshot formats',()=>{
+ const t=Date.parse('2026-12-29T16:00:00Z'),updated=Date.parse('2026-12-30T04:25:00Z');
+ const rows=[-1,1].map((n,i)=>[t+n,'owner','m','pro',Math.floor(updated/1000)+1000,5,[100+i,100,50,20,0],{cacheWrite:i},['p',false]]);
+ const b=summarize({rows,meta:{updated},projectIndex:{status:'ok',items:[{key:'p',name:'Demo'}]}});
+ const today='2026-12-30',summary=projectMath.build(b.projects,today);
+ const view=scope=>usageView.analyze(summary,b.projects,usageView.range(scope,today),{updated});
+ const calendar=projectCalendar.project(view('24h'));
+ assert.equal(calendar.count,2);assert.equal(calendar.selected('2026-12-29').total.n,120);
+ assert.equal(calendar.selected(today).total.cacheWrite,1);
+ assert.equal(calendar.view.total.n,240);
+ const old=view('24h'),part=old.parts[0];
+ const combined={...part,n:240,i:100,c:100,o:40,requests:2,until:old.parts.at(-1).until};
+ delete combined.day;delete combined.cacheWrite;
+ const legacy=projectCalendar.project({...old,parts:[combined]},view('today'));
+ assert.equal(legacy.selected(today).total.n,120);assert.equal(legacy.selected('2026-12-29').total.n,120);
+});
+test('Per-event cache write metadata is optional and stays outside the duplicate fingerprint',t=>{
+ const dir=fs.mkdtempSync(path.join(process.env.QUOTA_TEST_PARENT||os.tmpdir(),'usage-writes-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const input=path.join(dir,'query.jsonl'),meta={input_tokens:100,cached_input_tokens:20,output_tokens:15,total_tokens:115};
+ const lines=[0,15,undefined].map((write,i)=>JSON.stringify({type:'event_msg',timestamp:'2026-01-01T00:00:00Z',payload:{type:'token_count',info:{last_token_usage:{...meta,cache_write_input_tokens:write},total_token_usage:{total_tokens:(i+1)*115}}}}));
+ fs.writeFileSync(input,lines.join('\n'));
+ const events=require('./scan.cjs').indexFile(input).events;
+ assert.deepEqual(events.map(e=>e[7].cacheWrite),[0,15,undefined]);
+ assert(events.every(e=>e[6].length===5));
+});
 test('Rolling 24h and Beijing today bucket each deduplicated call once with request-level prices',()=>{
  const updated=Date.parse('2026-12-30T04:35:17.500Z'),midnight=Date.parse('2026-12-29T16:00Z'),since=updated-86400000;
  const usage=(time,j,key='p',model='gpt-6.3-astra',guess=false)=>[
