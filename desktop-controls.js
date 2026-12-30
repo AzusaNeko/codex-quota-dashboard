@@ -75,6 +75,7 @@ optsButton.onclick=()=>openUpdates();
 let optionsState,optionsReady,optionRequest=0;
 function setOptions(info){
  optionsState=info;
+ motion.apply(info.motion||'standard');
  const restore=info.pinned===false;
  $('foldLabel').textContent=restore?'恢复置顶':'悬浮条';
  $('fold').title=restore?'恢复悬浮条置顶并收起看板':'收起为桌面悬浮条';
@@ -102,7 +103,11 @@ async function changeOption(name,value){
    const result=await window.quotaDesktop.options(name,value);
    // A slow initial read must not undo a setting changed in the meantime.
    if(id===optionRequest)setOptions(result);
- }catch{if(id===optionRequest&&$('updateState'))$('updateState').textContent='操作未完成，请稍后再试。'}
+ }catch{
+   if(id!==optionRequest)return;
+   if(name==='motion'){motion.apply(optionsState?.motion);if($('motionHint'))$('motionHint').textContent='保存失败，已恢复原来的动效设置。'}
+   if($('updateState'))$('updateState').textContent='操作未完成，请稍后再试。';
+ }
 }
 function openUpdates(){
  calendarOpen=false;
@@ -112,6 +117,9 @@ function openUpdates(){
   '<label class="between line">紧凑模式<input type="checkbox" id="compactOption"></label>'+
   '<div class="between"><button class="link" id="resetPosition">恢复默认位置</button><button class="btn" id="showBar">显示悬浮条</button></div>'+
   '<small id="positionStatus" role="status">重启后默认置顶。</small></section>'+
+  '<section class="motionSetting"><label class="between line">界面动效<select id="motionMode" aria-describedby="motionHint">'+
+  '<option value="standard">标准动效</option><option value="reduced">减少动效</option><option value="off">关闭动效</option></select></label>'+
+  '<p id="motionHint" role="status"></p></section>'+
   stripAppearance.markup+
   '<h3>数据同步与提醒</h3>'+
   '<label class="between line">官方额度同步<input type="checkbox" id="liveMode" class="settingCheck"></label>'+
@@ -128,6 +136,11 @@ function openUpdates(){
   '<div class="between"><button id="repo" class="link">查看 GitHub 源码</button><button class="btn primary" id="updateAction">检查更新</button></div>'+
   '<details class="privacy"><summary>数据与隐私</summary><p>额度由 Codex CLI 向 OpenAI 查询。更新从 GitHub 下载，不上传用量、会话或密钥。关闭自动更新后仍可手动检查。</p></details>','settings');
  stripAppearance.bind();
+ $('motionMode').onchange=async e=>{
+   const next=e.target.value;
+   motion.apply(next);
+   await changeOption('motion',next);
+ };
  if(optionsState)setOptions(optionsState);
  $('pinOption').onchange=e=>changeOption('pinned',e.target.checked);
  $('compactOption').onchange=e=>changeOption('compact',e.target.checked);

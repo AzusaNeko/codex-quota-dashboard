@@ -1,0 +1,162 @@
+
+/* Native selection semantics, including keyboard navigation and automatic
+   edge flipping. Older system pickers keep their native presentation. */
+@supports (appearance:base-select){
+ .control select,.control select::picker(select){appearance:base-select}
+ .control select{display:flex;align-items:center;min-height:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .control select::picker-icon{display:none}
+ .pSelector #pSelect{width:258px}
+ .pSelector #pModel{width:150px}
+ .control #pTime{width:128px}
+ .control #pRange{width:117px}
+ .control #chartMode{width:137px}
+ @media(max-width:980px){.pSelector #pSelect{width:165px}}
+ @container filters (max-width:700px){#projectTools .pSelector select{width:100%}}
+ @media(max-width:540px){#projectTools .pSelector select{width:100%}}
+ .control select::picker(select){
+   background:var(--canvas);color:var(--ink);border:1px solid var(--line);border-radius:9px;
+   box-shadow:var(--shadow);padding:4px;max-height:min(48vh,400px);max-width:calc(100vw - 28px);
+   scrollbar-width:thin;opacity:0;translate:0 calc(-1*var(--lift));
+   transition:opacity 105ms var(--ease-exit),translate 105ms var(--ease-exit),display 105ms allow-discrete,overlay 105ms allow-discrete
+ }
+ .control select:open::picker(select){opacity:1;translate:0;transition-duration:140ms}
+ .control select option{padding:6px 10px;border-radius:5px;background:var(--canvas);color:var(--text)}
+ .control select option:is(:hover,:focus-visible,:checked){background:var(--hover);color:var(--ink)}
+ .control select option::checkmark{color:var(--accent)}
+ @starting-style{.control select:open::picker(select){opacity:0;translate:0 calc(-1*var(--lift))}}
+ html:is([data-motion=off],[data-suspended]) .control select::picker(select){transition:none}
+}
+@supports (interpolate-size:allow-keywords){
+ .overlay details::details-content{interpolate-size:allow-keywords;overflow:clip;height:0;opacity:0;transition:height var(--move-time) var(--ease-standard),opacity var(--ease),content-visibility var(--move-time) allow-discrete}
+ .overlay details[open]::details-content{height:auto;opacity:1}
+ html:is([data-motion=off],[data-suspended]) .overlay details::details-content{transition:none}
+}
+/* Geometry follows one clock. Reduced and off still commit the same DOM state. */
+:root{
+ --motion-instant:80ms;--motion-fast:120ms;--motion-normal:180ms;
+ --motion-medium:220ms;--motion-slow:280ms;--motion-chart:350ms;
+ --ease-standard:cubic-bezier(.2,0,0,1);--ease-enter:cubic-bezier(.16,1,.3,1);
+ --ease-exit:cubic-bezier(.4,0,1,1);--ease-smooth:cubic-bezier(.4,0,.2,1);
+ --ease:var(--motion-fast) var(--ease-standard);
+ --rail-time:240ms;--move-time:var(--motion-normal);--lift:6px;--pop-scale:.98;
+}
+html[data-motion=reduced]{
+ --motion-fast:90ms;--motion-normal:100ms;--motion-medium:100ms;--motion-chart:100ms;
+ --move-time:0ms;--rail-time:0ms;--lift:0px;--pop-scale:1;
+}
+button{transition:background-color var(--ease),color var(--ease),border-color var(--ease),box-shadow var(--ease),scale var(--motion-instant) var(--ease-standard)}
+html[data-motion=standard] :is(.btn,.iconbtn,.menuAction,.navlist button,.segments button,#reload,#filterSettings):enabled:active{scale:.966}
+html[data-motion=standard] .navlist button:active{scale:.988}
+html[data-motion=standard] #railToggle:active{scale:.94}
+#status{display:inline-block;min-width:68px;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+#reload.busy .ico{animation:none}
+#reload.busy{color:var(--accent)}
+.control,select,input:not([type=range]),.link,.count{transition:color var(--ease),background-color var(--ease),border-color var(--ease)}
+:where(td,.pRank,.pWeekShare){transition:background-color var(--ease),color var(--ease)}
+/* The same duration and easing make reversals line up, including mid-flight. */
+@media(min-width:780px){
+ .sidebar{overflow-x:clip;transition:width var(--rail-time) var(--ease-standard)}
+ .workspace{transition:margin-left var(--rail-time) var(--ease-standard)}
+ .sidebar .brand{position:relative;padding:0;justify-content:flex-start;gap:8px;overflow:hidden}
+ .brand .logo,.compactRail .brand .logo{
+   position:absolute;top:50%;left:4px;width:34px;height:34px;translate:0 -50%;pointer-events:none;
+   transition:left var(--rail-time) var(--ease-standard),scale var(--rail-time) var(--ease-standard),opacity var(--ease)
+ }
+ .compactRail .brand .logo{left:calc(50% - 17px);scale:.941}
+ .sidebar .brand>span,.sidebar .navlist button>span{
+   display:block;width:auto;height:auto;position:static;clip-path:none;overflow:visible;line-height:1.5;white-space:nowrap;
+   flex:none;opacity:1;transition:opacity var(--motion-fast) var(--ease-standard) 64ms
+ }
+ .sidebar .brand>span{margin-left:46px}
+ .compactRail .sidebar .navlist button>span,.compactRail .sidebar .brand>span{opacity:0;transition:opacity 72ms var(--ease-exit)}
+ .sidebar #railToggle{position:absolute;right:1px;margin:0;width:26px;height:32px;z-index:1;transition:width var(--rail-time) var(--ease-standard),right var(--rail-time) var(--ease-standard),background-color var(--ease)}
+ .compactRail .sidebar #railToggle{right:calc(50% - 18px);width:36px}
+ .sidebar #railToggle .ico{transition:opacity var(--ease)}
+ .compactRail .brand:not(:hover) #railToggle:not(:focus-visible) .ico,.compactRail .brand:has(#railToggle:focus-visible) .logo,.compactRail .brand:hover .logo{visibility:visible;opacity:0}
+ .sidebar .navlist button{min-width:0;overflow:hidden;justify-content:flex-start;padding:0 0 0 13px;transition:padding-left var(--rail-time) var(--ease-standard),background-color var(--ease),color var(--ease),scale var(--ease)}
+ .compactRail .sidebar .navlist button{padding-left:calc((var(--rail) - 39px)/2)}
+ .navlist button.hasUpdate:after{position:absolute;right:8px;top:50%;translate:0 -50%;transition:top var(--ease),right var(--ease)}
+ .compactRail .navlist button.hasUpdate:after{right:4px;top:8px}
+ .sidebar .navlist:first-of-type{position:relative;isolation:isolate;--nav-height:39px;--nav-gap:4px;--nav-pad:12px;--nav-index:0}
+ .navlist:first-of-type:has([data-page=projects][aria-current]){--nav-index:1}
+ .navlist:first-of-type:has([data-page=models][aria-current]){--nav-index:2}
+ .navlist:first-of-type:has([data-page=history][aria-current]){--nav-index:3}
+ .sidebar .navlist:first-of-type:before{
+   content:"";position:absolute;left:0;right:0;top:var(--nav-pad);height:var(--nav-height);border-radius:8px;
+   z-index:-1;pointer-events:none;background:var(--selected);
+   transform:translateY(calc(var(--nav-index)*(100% + var(--nav-gap))));transition:transform var(--move-time) var(--ease-standard)
+ }
+ .sidebar .navlist:first-of-type button[aria-pressed=true]{background:transparent}
+}
+@media(min-width:780px) and (max-height:640px){
+ .sidebar .navlist:first-of-type{--nav-height:34px;--nav-gap:2px;--nav-pad:8px}
+}
+@media(min-width:780px) and (max-width:1180px){.sidebar .brand>span{margin-left:44px}}
+/* Selection markers live on the group so the button, badge and line move independently. */
+.kpis{position:relative;--col:0;--row-index:0;--span:25%}
+.kpis:has(>.kpi:nth-child(2) [aria-pressed=true]){--col:1}
+.kpis:has(>.kpi:nth-child(3) [aria-pressed=true]){--col:2}
+.kpis:has(>.kpi:nth-child(4) [aria-pressed=true]){--col:3}
+.kpis:has(.metric[aria-pressed=true]):after{
+ content:"";position:absolute;bottom:0;left:0;z-index:1;pointer-events:none;
+ width:var(--span);height:2px;background:var(--ink);border-radius:1px;
+ transform:translateX(calc(var(--col)*100%));transition:transform var(--motion-medium) var(--ease-standard),bottom var(--motion-medium) var(--ease-standard)
+}
+.kpis .metric[aria-pressed=true]:before,.tablist.measured button[aria-pressed=true]:after{content:none}
+.kpi .metric:after,.metricLabel,.big,.pDay,.pRank,.bar,.mini i,.pShare b,.cmpTrack i,.strip i{transition:color var(--ease),background-color var(--ease),box-shadow var(--ease)}
+.kpi .big{font-variant-numeric:tabular-nums}
+.kpi .metric:active:after{background:rgb(24 24 27 / .04)}
+@media(max-width:750px){
+ .kpis{--span:50%}
+ .kpis:has(>.kpi:nth-child(3) [aria-pressed=true]){--col:0;--row-index:1}
+ .kpis:has(>.kpi:nth-child(4) [aria-pressed=true]){--col:1;--row-index:1}
+ .kpis:has(.metric[aria-pressed=true]):after{bottom:calc((1 - var(--row-index))*50%)}
+ .kpis{grid-auto-rows:1fr}
+}
+.tablist,.segments,.pSegments,.menu{position:relative;isolation:isolate}
+.measured:is(.tablist,.segments,.pSegments,.menu):before{
+ content:"";position:absolute;pointer-events:none;inset:0 auto auto 0;width:var(--marker-width);height:var(--marker-height);
+ background:white;box-shadow:0 1px 3px #18181b14;border-radius:5px;z-index:-1;
+ transform:translate(var(--marker-x),var(--marker-y));
+ transition:transform 155ms var(--ease-standard),width 155ms var(--ease-standard),height 155ms var(--ease-standard)
+}
+.measured.tablist:before{background:var(--ink);box-shadow:none;border-radius:1px;z-index:1}
+.measured:is(.segments,.pSegments,.menu) button:is(.selected,[aria-pressed=true]){box-shadow:none;background:transparent}
+.measured button,.tablist button{font-variant-numeric:tabular-nums}
+html[data-motion=reduced] .measured:before,html[data-motion=reduced] .kpis:after{transition:none}
+.chartFold{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows var(--motion-medium) var(--ease-standard),opacity var(--ease)}
+.chartFold[data-folded]{grid-template-rows:0fr;opacity:0;pointer-events:none}
+.foldInner{min-height:0;overflow:clip}
+.chartFold[data-folded] :is(#plot,#pPlot)[hidden]{display:block!important}
+.chartFold[data-folded] #overviewTools[hidden]{display:flex!important}
+.chartDivider button .ico{transition:transform var(--motion-medium) var(--ease-standard)}
+.chartDivider button[aria-expanded=false] .ico{transform:rotate(180deg)}
+.analysis{transition:padding-bottom var(--motion-medium) var(--ease-standard)}
+.column{transform-origin:center bottom}
+.pDay{outline:2px solid transparent;outline-offset:1px;transition:background-color var(--motion-normal) var(--ease-standard),outline-color var(--ease),box-shadow var(--ease)}
+.pDay:hover{box-shadow:inset 0 0 0 1px rgb(14 116 144 / .6)}
+.pDay[aria-pressed=true],.pDay:focus-visible{outline-color:var(--ink)}
+/* Leave native dialog focus restoration and Escape handling intact. */
+dialog.overlay{opacity:0;translate:0 var(--lift);scale:var(--pop-scale);transition:opacity var(--motion-fast) var(--ease-exit),translate var(--motion-fast) var(--ease-exit),scale var(--motion-fast) var(--ease-exit),overlay var(--motion-fast) allow-discrete,display var(--motion-fast) allow-discrete}
+dialog.overlay[open]{opacity:1;scale:1;translate:0;transition-duration:var(--motion-normal);transition-timing-function:var(--ease-enter)}
+dialog.overlay:not([open]),dialog.overlay:not([open])::backdrop{pointer-events:none}
+dialog.overlay::backdrop{opacity:0;transition:opacity var(--motion-fast) var(--ease-standard),overlay var(--motion-fast) allow-discrete,display var(--motion-fast) allow-discrete}
+dialog.overlay[open]::backdrop{opacity:1;transition-duration:var(--motion-normal)}
+.popover{--offset:5px;opacity:1;translate:0;transition:opacity 140ms var(--ease-enter),translate 140ms var(--ease-enter),display 140ms allow-discrete}
+.popover[data-up]{--offset:-5px}
+.popover[hidden]{pointer-events:none;opacity:0;translate:0 calc(-1*var(--offset));transition-duration:105ms;transition-timing-function:var(--ease-exit)}
+@starting-style{
+ dialog.overlay[open]{opacity:0;translate:0 var(--lift);scale:var(--pop-scale)}
+ dialog.overlay[open]::backdrop{opacity:0}
+ .popover:not([hidden]){opacity:0;translate:0 calc(-1*var(--offset))}
+}
+.tip{opacity:1;visibility:visible;transition:opacity 90ms var(--ease-standard) 48ms,visibility 0s linear 48ms}
+.tip[hidden]{display:block!important;visibility:hidden;opacity:0;transition:opacity var(--motion-instant) var(--ease-standard),visibility 0s linear var(--motion-instant)}
+html[data-motion=reduced] .popover{--offset:0px;transition-duration:90ms}
+html[data-motion=reduced] :is(.chartFold,.analysis,.chartDivider button .ico){transition-property:opacity,color,background-color}
+html[data-motion=off] *,html[data-motion=off] *:before,html[data-motion=off] *:after,
+html[data-suspended] *,html[data-suspended] *:before,html[data-suspended] *:after,
+html:not([data-ready]) *,html:not([data-ready]) *:before,html:not([data-ready]) *:after{
+ transition:none!important;animation:none!important;scroll-behavior:auto!important
+}
+html:is([data-motion=off],[data-suspended]) dialog::backdrop{transition:none!important;animation:none!important}

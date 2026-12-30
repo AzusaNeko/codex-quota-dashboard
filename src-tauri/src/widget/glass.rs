@@ -10,6 +10,8 @@ use windows_sys::Win32::{
 // Present an owned, non-activating popup in screen coordinates instead.
 thread_local! {
     static LAYER: Cell<HWND> = const { Cell::new(null_mut()) };
+    // Coverage does not depend on opacity, quota percentage or hover.
+    static LAST_MASK: RefCell<Option<CachedMask>> = const { RefCell::new(None) };
     static TOOL: Cell<HWND> = const { Cell::new(null_mut()) };
     static MATERIAL: Cell<Option<(bool,bool)>> = const { Cell::new(None) };
     static PRESENTED: Cell<bool> = const { Cell::new(false) };
@@ -154,6 +156,9 @@ impl Style {
     }
 }
 
+pub(super) fn background_alpha(raw:&Value)->u8{
+    Style::read(raw,false,allows_transparency()).alpha
+}
 // DWM material is optional. Unavailable acrylic never prevents per-pixel alpha.
 unsafe fn material(hwnd: HWND, style: Style) {
     let state = Some((style.dark, style.blur));
@@ -238,24 +243,29 @@ impl Drop for Dib {
     }
 }
 
+struct CachedMask{
+    width:i32,height:i32,cells:Value,pixels:std::rc::Rc<[u8]>,
+}
 struct Scene {
     data: Value,
     width: i32, height: i32,
     edges: Vec<i32>,
     scale: f64, compact: bool,
     style: Style, colors: Palette,
-    flash: bool, hover: u8, pressed: bool,
+    flash: bool, pressed: bool, animation: animation::Sample,
 }
 impl Scene {
     fn new(w: i32, h: i32) -> Self {
-        let (data, dark, flash, hover, pressed) = VIEW.with(|cell| {
+        let (data, dark, flash, pressed) = VIEW.with(|cell| {
             let v = cell.borrow();
             (v.payload.clone(), v.dark, v.flash.is_some_and(|t| t.elapsed().as_millis() % 1200 < 600),
-             v.hover, v.down.is_some_and(|d| !d.moved))
+             v.down.is_some_and(|d| !d.moved))
         });
         let feed = data["cells"].as_array().is_some_and(|x| x.len() > 5);
         let (edges, scale, compact) = units(w, h, feed);
-        let style = Style::read(&data["appearance"], dark, allows_transparency());
+        let animation=animation::sample();
+        let mut style = Style::read(&data["appearance"], dark, allows_transparency());
+        if let Some(alpha)=animation.alpha.filter(|_|allows_transparency()){style.alpha=alpha;}
         let mut colors = palette(style.dark);
         if CONTRAST.load(SeqCst) {
             unsafe {
@@ -267,7 +277,7 @@ impl Scene {
                 colors.alert = colors.surface;
             }
         }
-        Self { data, width:w, height:h, edges, scale, compact, style, colors, flash, hover, pressed }
+        Self { data, width:w, height:h, edges, scale, compact, style, colors, flash, pressed, animation }
     }
     fn p(&self, px: i32) -> i32 { (self.scale * px as f64).round() as i32 }
     fn glyph(&self, n: usize) -> bool {
@@ -318,8 +328,11 @@ impl Scene {
         DeleteObject(pen);
     }
 
-    unsafe fn draw(&self) -> Option<Dib> {
+    unsafe fn coverage(&self) -> Option<std::rc::Rc<[u8]>> {
         let (w,h) = (self.width,self.height);
+        let cached=LAST_MASK.with_borrow(|m|m.as_ref().filter(|entry|
+            entry.width==w && entry.height==h && entry.cells==self.data["cells"]).map(|entry|entry.pixels.clone()));
+        if cached.is_some(){return cached}
         let factor = if self.scale<1.75 {2} else {1};
         let stride = (w*factor) as usize;
         let mut dib = Dib::new(w*factor,h*factor)?;
@@ -337,6 +350,16 @@ impl Scene {
                 };
             }
         }
+        let pixels=std::rc::Rc::<[u8]>::from(mask);
+        LAST_MASK.with_borrow_mut(|slot|*slot=Some(CachedMask{width:w,height:h,cells:self.data["cells"].clone(),pixels:pixels.clone()}));
+        Some(pixels)
+    }
+    unsafe fn draw(&self)->Option<Dib>{
+        let (w,h)=(self.width,self.height);
+        let mask=self.coverage()?;
+        let mut dib=Dib::new(w,h)?;
+        let stride=w as usize;
+        let pixels=dib.pixels();
         let c=&self.colors;
         let alpha=self.style.alpha;
         let surface=over(0,c.surface,alpha);
@@ -345,7 +368,7 @@ impl Scene {
         let gap=self.p(2);
         let low=self.data["r"]["span"].as_u64().is_some_and(|n| n<5)
             || self.data["cells"][2][0].as_str().is_some_and(|s| s.contains('缺'));
-        let pct=self.data["r"]["pc"].as_f64().map(|n| (1.-n/100.).clamp(0.,1.));
+        let pct=self.data["r"]["pc"].as_f64().map(|n| (1.-self.animation.pc.unwrap_or(n)/100.).clamp(0.,1.));
         let progress=(self.edges[1]-2*gutter).max(0);
         let stop=gutter+(progress as f64*pct.unwrap_or_default()).round() as i32;
         let shadow=if self.style.dark {0x070b13} else {0xffffff};
@@ -366,7 +389,8 @@ impl Scene {
             for y in 0..h {
                 let row=y as usize*stride;
                 let action=if y<h/2 {1} else {2};
-                let hover=control && self.hover==action;
+                let level=self.animation.hover[action-1];
+                let hover=control && level>0.001;
                 let rule=y>=gutter && y<h-gutter;
                 for x in l..r {
                     let pos=(y*w+x) as usize;
@@ -379,7 +403,7 @@ impl Scene {
                         let local_y=y-if action==1 {0} else {half};
                         if x>=l+pad && x<r-pad && local_y>=gap && local_y<half-gap {
                             let k=round_alpha(x-l-pad,local_y-gap,r-l-pad*2,half-2*gap,self.p(6));
-                            let a=if self.pressed {56} else {29};
+                            let a=if self.pressed {56} else {(29.*level).round() as u32};
                             pixel=over(pixel,c.ink,((k as u32*a)/255) as u8);
                         }
                     }
@@ -397,7 +421,7 @@ impl Scene {
                         } else if y<h/2-self.p(1) {c.label} else {value};
                         pixel=over(pixel,color,coverage);
                     }
-                    pixels[row+x as usize]=clip(pixel,round_alpha(x,y,w,h,radius));
+                    pixels[row+x as usize]=clip(clip(pixel,round_alpha(x,y,w,h,radius)),self.animation.visible);
                 }
             }
         }

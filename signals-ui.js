@@ -65,8 +65,11 @@ function ticker(){
  const summary=off?'可选接入第三方公开消息':a?scheduleText(a)+'（北京时间） · '+countdown():quote?safeText(quote.text):publicFeed.status==='ok'?'暂无明确的临时重置时间':syncLabel[publicFeed.status]+' · 暂停预告';
  $('openSignals').title='公开消息 · '+summary;
  $('openSignals').classList.toggle('hasUpdate',!!(a||quote));
- sourceStrip.hidden=!(a||quote);
- sourceStrip.innerHTML=sourceStrip.hidden?'':'<button class="signalStrip" id="readNotice">'+icon('radio')+'公开预告<span class="signalSummary">'+summary+'</span><small>第三方消息</small>'+icon('arrow')+'</button>';
+ const update=()=>{
+   sourceStrip.hidden=!(a||quote);
+   motion.patch(sourceStrip,sourceStrip.hidden?'':'<button class="signalStrip" id="readNotice">'+icon('radio')+'公开预告<span class="signalSummary">'+summary+'</span><small>第三方消息</small>'+icon('arrow')+'</button>');
+ };
+ if(sourceStrip.hidden===!!(a||quote))motion.morph(sourceStrip,update);else update();
  if($('readNotice'))$('readNotice').onclick=()=>openSignals();
 }
 function openSignals(id='',back=false){

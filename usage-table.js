@@ -76,10 +76,11 @@ function createUsageTable(onDrill,openHeat,quotaFields,quotaColumns){
    const rows=ordered(),sc=$('pDataScroll'),prev=restore?sc.scrollLeft:0;
    page=Math.max(0,Math.min(page,Math.ceil(rows.length/cap)-1));
    const first=page*cap;
-   $('pUsageHead').innerHTML='<tr>'+header(display)+'</tr>';
-   $('pUsageBody').innerHTML=rows.slice(first,first+cap).map((r,i)=>
-     '<tr data-usage-row="'+(first+i)+'">'+display.map(k=>'<td class="pField-'+k+(['project','model','time'].includes(k)?'':' num')+'">'+cell(r,k)+'</td>').join('')+'</tr>').join('')||
-     '<tr><td class="empty" colspan="'+display.length+'">'+(search?'没有匹配的记录':'所选时段暂无用量')+'</td></tr>';
+   motion.patch($('pUsageHead'),'<tr>'+header(display)+'</tr>');
+   motion.rows($('pUsageBody'),rows.slice(first,first+cap).map((r,i)=>[
+     JSON.stringify([tab,tab==='model'?r.model:r.key,...(tab==='detail'?[r.model,r.time]:[])]),
+     '<tr data-usage-row="'+(first+i)+'">'+display.map(k=>'<td class="pField-'+k+(['project','model','time'].includes(k)?'':' num')+'">'+cell(r,k)+'</td>').join('')+'</tr>']),
+     '<tr><td class="empty" colspan="'+display.length+'">'+(search?'没有匹配的记录':'所选时段暂无用量')+'</td></tr>');
    sizeBars(sc);sc.scrollLeft=prev;sc.scrollTop=0;
    $('pUsageBody').onclick=e=>{
      const tr=e.target.closest('[data-usage-row]');if(!tr)return;
@@ -122,10 +123,7 @@ function createUsageTable(onDrill,openHeat,quotaFields,quotaColumns){
    if(!menu)return;
    const box=$('pToolsPop'),anchor=$('pTools').querySelector('[data-usage-tool="'+menu+'"]');
    if(!anchor||!box)return;
-   const r=anchor.getBoundingClientRect();
-   box.style.left=Math.max(8,Math.min(innerWidth-10,r.right)-box.offsetWidth)+'px';
-   const top=r.bottom+box.offsetHeight+12<innerHeight?r.bottom+6:r.top-box.offsetHeight-6;
-   box.style.top=Math.max(8,Math.min(innerHeight-box.offsetHeight-8,top))+'px';
+   motion.popup(box,anchor);
  }
  function tools(action){
    const old=menu;close();if(old===action)return;
@@ -168,30 +166,40 @@ function createUsageTable(onDrill,openHeat,quotaFields,quotaColumns){
    const controls=[['filter','筛选'],['sort','排序'],['columns','列管理']].map(([k,name])=>
      '<button class="iconbtn" aria-expanded="false" title="'+name+'" aria-label="'+name+'" data-usage-tool="'+k+'">'+icon(k)+'</button>').join('');
    const isHeat=tab==='heat';
-   panel.innerHTML=`<div class="between rowhead">
+   const frame=`<div class="between rowhead">
      <div class="tablist" id="pTabs" role="group" aria-label="用量分布">${tabs}</div>
      <div class="toolbar tableActions" id="pTools">
        ${isHeat?'':controls+'<span class="divider"></span>'}
        <button class="iconbtn" id="pExport" title="导出${isHeat?'热力图日期范围':labels[tab]}" aria-label="导出当前用量">${icon('download')}</button>
      </div></div>`;
+   const content=isHeat?'':`<div id="pQueryRow" class="tableSub" hidden></div>
+     <div id="pDataScroll" class="tablewrap" tabindex="0" role="region" aria-label="${labels[tab]}">
+       <table><thead id="pUsageHead"></thead><tbody id="pUsageBody"></tbody></table></div>
+     <div id="pPager" class="between tableBottom" hidden></div><div id="pToolsPop" class="popover" hidden></div>`;
+   motion.patch(panel,frame+content,{keep:'#pQueryRow,#pUsageHead,#pUsageBody,#pPager,#pToolsPop'});
    $('pTabs').onclick=e=>{
      const b=e.target.closest('[data-view]');if(!b||tab===b.dataset.view)return;
      reset(b.dataset.view);if(tab==='heat')ctx.onHeat();else render(ctx);
+     motion.enter($('pDataScroll')||panel.querySelector('.pHeat'),4,155);
    };
-   if(isHeat){openHeat(panel);return}
+   if(isHeat){panel.querySelector('.pHeat')?.remove();openHeat(panel);return}
    if(!fields().includes(order)){order='n';dir='desc'}
-   panel.insertAdjacentHTML('beforeend',`${search?'<div class="tableSub"><button id="pClear" class="link">清除筛选 · '+esc(search)+icon('close')+'</button></div>':''}
-    <div id="pDataScroll" class="tablewrap" tabindex="0" role="region" aria-label="${labels[tab]}">
-      <table><thead id="pUsageHead"></thead><tbody id="pUsageBody"></tbody></table>
-    </div>
-    <div id="pPager" class="between tableBottom" hidden></div><div id="pToolsPop" class="popover" hidden></div>`);
+   $('pQueryRow').hidden=!search;
+   if(search)motion.patch($('pQueryRow'),'<button id="pClear" class="link">清除筛选 · '+esc(search)+icon('close')+'</button>');
    if($('pClear'))$('pClear').onclick=()=>{search='';page=0;render(ctx)};
    $('pTools').onclick=e=>{const b=e.target.closest('[data-usage-tool]');if(b)tools(b.dataset.usageTool)};
    drawRows();
  }
  document.addEventListener('pointerdown',e=>{if(menu&&!e.target.closest('#pToolsPop,[data-usage-tool]'))close()});
- document.addEventListener('keydown',e=>{if(menu&&e.key==='Escape')close()});
+ document.addEventListener('keydown',e=>{
+   if(menu&&e.key==='Escape'){
+     const source=$('pTools').querySelector('[data-usage-tool="'+menu+'"]');
+     close();source?.focus({preventScroll:true});
+   }
+ });
  window.addEventListener('resize',position);
  window.addEventListener('scroll',close);
- return {render,reset,close,isEditing:()=>!!menu,tab:()=>tab};
+ const save=()=>({tab,search,order,dir,page});
+ function restore(v){({tab,search,order,dir,page}=v)}
+ return {render,reset,close,save,restore,isEditing:()=>!!menu,tab:()=>tab};
 }

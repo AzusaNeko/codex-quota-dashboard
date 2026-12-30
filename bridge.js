@@ -4,13 +4,14 @@
  const handlers=Object.create(null);
  window.__quotaDispatch=({event,data})=>handlers[event]?.(data);
  if(location.pathname.endsWith('/float.html')){
-   window.quotaFloat=Object.freeze({action:name=>invoke('bar',name),warning:h=>handlers.warning=h,update:h=>handlers.bar=h});
+   window.quotaFloat=Object.freeze({action:name=>invoke('bar',name),warning:h=>handlers.warning=h,visible:h=>handlers.visible=h,update:h=>handlers.bar=h});
    return;
  }
  for(const [name,v] of Object.entries(window.__quotaMigration||{})){
    try{if(!localStorage.getItem(name))localStorage.setItem(name,v)}catch{}
  }
  delete window.__quotaMigration;
+ handlers.suspended=state=>motion.suspend(state);
  const win=window.__quotaTitlebar&&window.__TAURI__.window.getCurrentWindow();
  window.quotaDesktop=Object.freeze({
    titlebar:win?Object.freeze({
@@ -139,6 +140,15 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
    click('options');await optionsReady;
    const pin=document.getElementById('pinOption');
    expect(pin&&optionsState?.pinned===true&&pin.checked,'initial pin state');
+   const pref=document.getElementById('motionMode');
+   expect(pref&&pref.value==='standard','default animation setting');
+   for(const mode of ['reduced','off','standard']){
+     pref.value=mode;pref.dispatchEvent(new Event('change'));
+     await wait(()=>optionsState?.motion===mode);
+     expect(motion.preference===mode,'apply '+mode);
+     if(mode==='off')expect(document.getAnimations().length===0,'no animations when off');
+   }
+   await log('motion preferences: standard, reduced, off and back');
    click('pinOption');await wait(()=>optionsState?.pinned===false&&!pin.checked);
    await log('strip unpinned');
    click('pinOption');await wait(()=>optionsState?.pinned===true&&pin.checked);

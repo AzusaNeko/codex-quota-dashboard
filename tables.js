@@ -3,6 +3,19 @@ const defaults={records:'start',models:'n',mix:'start'};
 let detailTab='records',sampleFilter='all',sortKey='start',direction='desc',tool='',pageNumber=0;
 const chunkSize=100;
 const tableSearch={records:'',models:'',mix:''};
+const ledgerPages=new Map();
+function rememberLedger(key){
+ ledgerPages.set(key,{detailTab,sampleFilter,sortKey,direction,pageNumber,search:{...tableSearch},range,filter,modelFilter,
+   from:$('fromDate').value,to:$('toDate').value,zoom,chartVisible});
+}
+function restoreLedger(key){
+ const state=ledgerPages.get(key);
+ if(state){
+   ({detailTab,sampleFilter,sortKey,direction,pageNumber,range,filter,modelFilter,zoom,chartVisible}=state);
+   Object.assign(tableSearch,state.search);
+   $('fromDate').value=state.from;$('toDate').value=state.to;
+ }else{detailTab='records';resetTable()}
+}
 function resetTable(){
  sampleFilter='all';sortKey=defaults[detailTab];direction='desc';pageNumber=0;
  for(const key in tabs)tableSearch[key]='';
@@ -123,39 +136,39 @@ function currentRows(periods){
 function renderTable(periods=filteredPeriods()){
  const {rows,a,models}=currentRows(periods),isModel=detailTab==='models';
  const activeFilter=sampleFilter!=='all'||!!tableSearch[detailTab].trim();
- $('detailTabs').innerHTML=Object.entries(tabs).map(([id,label])=>{
+ motion.patch($('detailTabs'),Object.entries(tabs).map(([id,label])=>{
    const n=id===detailTab?rows.length:id==='models'?models.length:a.length;
    return '<button data-tab="'+id+'" aria-pressed="'+(id===detailTab)+'">'+label+(id==='mix'?'':'<span class="count">'+n+'</span>')+'</button>';
- }).join('');
+ }).join(''));
  $('tableFilter').classList.toggle('applied',activeFilter);
  $('order').classList.toggle('applied',sortKey!==defaults[detailTab]||direction!=='desc');
  $('tableExport').disabled=!rows.length;
  $('export').disabled=!tablePeriods().length;
  const fields=columns[detailTab].filter(c=>shown[detailTab].has(c[0]));
- $('tableHead').innerHTML='<tr>'+fields.map(([key,name,get,,align])=>{
+ motion.patch($('tableHead'),'<tr>'+fields.map(([key,name,get,,align])=>{
    const selected=key===sortKey,attrs=selected?' aria-sort="'+(direction==='desc'?'descending':'ascending')+'"':'';
    const hint=key==='money'||key==='weekMoney'?' title="人民币估算 · 1 美元 = '+fx+' 元"':key==='share'?' title="按选中周期全部模型的用量计算"':'';
    const label=get?'<button data-sort="'+key+'"'+hint+'>'+name+(selected?icon(direction==='desc'?'down':'up'):'')+'</button>':name;
    return '<th class="'+(align==='leading'?'':'num')+'"'+attrs+'>'+label+'</th>';
- }).join('')+'<th class="rowArrow"><span class="srOnly">详情</span></th></tr>';
+ }).join('')+'<th class="rowArrow"><span class="srOnly">详情</span></th></tr>');
  pageNumber=Math.min(pageNumber,Math.max(0,Math.ceil(rows.length/chunkSize)-1));
  const start=pageNumber*chunkSize;
- $('rows').innerHTML=rows.slice(start,start+chunkSize).map((r,i)=>{
+ motion.rows($('rows'),rows.slice(start,start+chunkSize).map((r,i)=>{
    const label=isModel?r.model:dt(r.start);
    const attr=isModel?'data-model-row="'+(start+i)+'"':'data-open="'+r.id+'"';
-   return '<tr '+attr+'>'+fields.map(([, , ,format,align])=>'<td class="'+(align==='leading'?'':'num')+'">'+format(r)+'</td>').join('')+
-     '<td class="rowArrow"><button '+attr+' class="iconbtn" aria-label="'+esc(label)+' 明细">'+icon('chevron')+'</button></td></tr>';
- }).join('')||'<tr><td class="empty" colspan="'+(fields.length+1)+'">'+(activeFilter?'没有符合筛选条件的明细。':'所选周期没有本机模型记录。')+'</td></tr>';
+   return [detailTab+'|'+(isModel?r.model:r.id),'<tr '+attr+'>'+fields.map(([, , ,format,align])=>'<td class="'+(align==='leading'?'':'num')+'">'+format(r)+'</td>').join('')+
+     '<td class="rowArrow"><button '+attr+' class="iconbtn" aria-label="'+esc(label)+' 明细">'+icon('chevron')+'</button></td></tr>'];
+ }),'<tr><td class="empty" colspan="'+(fields.length+1)+'">'+(activeFilter?'没有符合筛选条件的明细。':'所选周期没有本机模型记录。')+'</td></tr>');
  sizeBars($('rows'));
  const extra=detailTab==='mix'?'<div class="legend">'+[['c','缓存输入'],['i','普通输入'],['o','模型输出']].map(([k,n])=>'<span><i class="series usage-'+k+'"></i>'+n+'</span>').join('')+'</div>':
    '';
  const sub=$('tableSub');sub.hidden=!(activeFilter||extra);
- sub.innerHTML=extra+(activeFilter?'<button class="link" id="clearTableFilter">清除明细筛选 '+icon('close')+'</button>':'');
+ motion.patch(sub,extra+(activeFilter?'<button class="link" id="clearTableFilter">清除明细筛选 '+icon('close')+'</button>':''));
  const paging=rows.length>chunkSize?'<div class="toolbar"><button class="iconbtn" id="prevPage" aria-label="上一页" '+(!pageNumber?'disabled':'')+'>'+icon('chevron')+'</button>'+
    (pageNumber+1)+' / '+Math.ceil(rows.length/chunkSize)+'<button class="iconbtn" id="nextPage" aria-label="下一页" '+(start+chunkSize>=rows.length?'disabled':'')+'>'+icon('chevron')+'</button></div>':'';
  const qualityNote=detailTab==='records'&&rows.some(r=>r.est&&gapWarning(r))?'　* 样本缺口较多':'';
  $('tableBottom').hidden=!paging&&!qualityNote;
- $('tableBottom').innerHTML='<span>'+qualityNote+'</span>'+paging;
+ motion.patch($('tableBottom'),'<span>'+qualityNote+'</span>'+paging);
 }
 function modelDetail(row){
  if(!row)return;
@@ -188,15 +201,11 @@ function exportDetails(){
 function closeTools(){
  const pop=$('tablePop');if(!pop)return;
  if(tool&&$(tool))$(tool).setAttribute('aria-expanded','false');
- tool='';pop.hidden=true;pop.replaceChildren();
+ tool='';pop.hidden=true;
 }
 function positionTools(){
  const pop=$('tablePop');if(!tool||!pop)return;
- const r=$(tool).getBoundingClientRect();
- const x=Math.max(8,Math.min(r.right,innerWidth-14)-pop.offsetWidth);
- const above=r.top-pop.offsetHeight-6;
- const y=r.bottom+pop.offsetHeight+14<=innerHeight?r.bottom+6:above>8?above:Math.max(8,innerHeight-pop.offsetHeight-10);
- pop.style.left=x+'px';pop.style.top=y+'px';
+ motion.popup(pop,$(tool));
 }
 function openTools(name){
  const prior=tool;closeTools();if(name===prior)return;
@@ -238,7 +247,7 @@ function bindTable(){
    const {tab,sort,tool:name,dir,modelRow}=b.dataset;
    if(tab&&tab!==detailTab){
      closeTools();detailTab=tab;sortKey=defaults[tab];direction='desc';updateTable(true);
-     $('tableScroll').scrollLeft=0;
+     $('tableScroll').scrollLeft=0;motion.enter($('tableScroll'),4,150);
    }else if(sort){
      direction=sort===sortKey&&direction==='desc'?'asc':'desc';sortKey=sort;updateTable(true);
      $('tableHead').querySelector('[data-sort="'+sort+'"]')?.focus({preventScroll:true});

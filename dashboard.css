@@ -134,8 +134,6 @@ h1 .ico{width:21px;height:21px}
 .privacy summary,.calnote summary,.cmpFoot summary{font-size:13px}
 .dot,.series{display:inline-block;width:7px;height:7px;border-radius:50%;background:#a1a1aa;flex:none}
 .dot.online{background:#16a34a}.dot.working{background:var(--teal)}.dot.warning{background:#d97706}
-#reload.busy .ico{animation:turn 1s linear infinite}
-@keyframes turn{to{transform:rotate(360deg)}}
 #fold.restorePin{color:var(--accent);background:var(--pale)}
 main{min-width:0;padding:0 var(--pad) 12px}
 .filterbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:11px 0 14px}
@@ -252,7 +250,4 @@ main{min-width:0;padding:0 var(--pad) 12px}
  .content .between:not(.line),.content .toolbar{flex-wrap:wrap}
  .content .line{flex-wrap:wrap;gap:4px 12px}.wsName input{width:100%}
  .filterbar>.control{flex:1 1 43%}
-}
-@media(prefers-reduced-motion:reduce){
- *,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }

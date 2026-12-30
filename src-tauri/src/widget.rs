@@ -1,6 +1,7 @@
 //! The always-on Windows strip uses a native Tauri window and GDI, without a WebView.
 use super::*;
 mod glass;
+mod animation;
 use windows_sys::Win32::UI::{
     Controls::WM_MOUSELEAVE,
     Input::KeyboardAndMouse::{TrackMouseEvent, TRACKMOUSEEVENT, TME_LEAVE},
@@ -166,6 +167,8 @@ pub fn install(app: &AppHandle, bar: &tauri::Window) -> std::io::Result<()> {
             return Err(std::io::Error::last_os_error());
         }
         remove_native_frame(h)?;
+        animation::system();
+        animation::policy(h,&app.state::<State>().info.lock().unwrap()["motion"]);
         glass::install(h);
         repaint(h);
     }
@@ -173,29 +176,36 @@ pub fn install(app: &AppHandle, bar: &tauri::Window) -> std::io::Result<()> {
 }
 pub fn update(a: &AppHandle, v: Value, warning: bool) {
     if let Some(h) = a.get_window("bar").and_then(|w| w.hwnd().ok()) {
-        VIEW.with(|cell| {
-            let mut d = cell.borrow_mut();
-            d.payload = v;
-            if warning {
-                d.flash = Some(Instant::now());
-            }
+        let visible=unsafe{IsWindowVisible(h.0)!=0};
+        if !warning && VIEW.with_borrow(|d|d.payload==v){return}
+        // SetWindowPos can synchronously re-enter WM_SIZE. Finish the policy
+        // change and release all state borrows before touching native geometry.
+        animation::policy(h.0,&v["motion"]);
+        VIEW.with_borrow_mut(|d|{
+            unsafe { animation::data(h.0,&d.payload,&v); }
+            d.payload=v;
+            if !animation::standard(){d.flash=None}
+            else if warning&&visible {d.flash=Some(Instant::now());}
         });
         unsafe {
-            if warning {
+            if !animation::standard(){KillTimer(h.0,50);}
+            if warning&&visible&&animation::standard() {
                 SetTimer(h.0, 50, 600, None);
             }
             glass::tooltip(h.0);
-            repaint(h.0);
+            if visible {repaint(h.0);}
         }
     }
 }
 pub fn dragging() -> bool {
     VIEW.with(|v| v.borrow().down.is_some())
 }
-pub fn place(window: &tauri::Window, frame: placement::Frame) {
+pub fn show(window:&tauri::Window,on:bool){animation::show(window,on);}
+pub fn resizing()->bool{animation::resizing()}
+pub fn place(window: &tauri::Window, frame: placement::Frame, animate:bool) {
     if let Ok(hwnd) = window.hwnd() {
         unsafe {
-            apply_frame(hwnd.0, frame);
+            animation::resize(hwnd.0,frame,animate);
         }
     }
 }
@@ -371,9 +381,17 @@ unsafe extern "system" fn proc(
         }
         WM_THEMECHANGED | WM_SETTINGCHANGE | WM_DWMCOMPOSITIONCHANGED => {
             glass::preferences();
+            animation::system();
+            let data=VIEW.with(|v|v.borrow().payload.clone());
+            animation::policy(h,&data["motion"]);
+            animation::data(h,&data,&data);
             let dark = dark_apps();
             VIEW.with(|cell| cell.borrow_mut().dark = dark);
             repaint(h);
+        }
+        WM_TIMER if wp==animation::TIMER =>{
+            animation::step(app,h);
+            return 0;
         }
         WM_TIMER if wp == 51 => {
             KillTimer(h, 51);
@@ -384,7 +402,7 @@ unsafe extern "system" fn proc(
         }
         REDRAW_STRIP => {
             VIEW.with(|v| v.borrow_mut().pending = false);
-            glass::paint(h, null_mut(), false);
+            if IsWindowVisible(h)!=0 {glass::paint(h,null_mut(),false);}
             return 0;
         }
         WM_PAINT => {
@@ -430,7 +448,13 @@ unsafe extern "system" fn proc(
                 repaint(h);
             }
         }
+        WM_SHOWWINDOW if wp==0 => {
+            KillTimer(h,50);
+            VIEW.with(|v|{let mut v=v.borrow_mut();v.flash=None;v.hover=0;});
+            animation::hover(h,0);
+        }
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
+            animation::settle_resize(h);
             let mut at = POINT::default();
             let mut bounds = RECT::default();
             if GetCursorPos(&mut at) == 0 || GetWindowRect(h, &mut bounds) == 0 {
@@ -456,7 +480,7 @@ unsafe extern "system" fn proc(
         }
         WM_MOUSELEAVE => {
             let was = VIEW.with(|v| std::mem::take(&mut v.borrow_mut().hover));
-            if was != 0 { repaint(h); }
+            if was != 0 {animation::hover(h,0);repaint(h);}
             return 0;
         }
         WM_MOUSEMOVE => {
@@ -465,6 +489,7 @@ unsafe extern "system" fn proc(
             let hover = hit_control(area.right, area.bottom, lp as i16 as i32, (lp >> 16) as i16 as i32);
             let prior = VIEW.with(|v| std::mem::replace(&mut v.borrow_mut().hover, hover));
             if prior != hover {
+                animation::hover(h,hover);
                 if hover != 0 {
                     let mut tracking = TRACKMOUSEEVENT {
                         cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,

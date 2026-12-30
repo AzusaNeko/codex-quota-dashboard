@@ -86,13 +86,7 @@ function sideBar(){
 }
 
 // CSP nonces disallow style attributes. Apply only bounded, numeric chart dimensions via CSSOM.
-function sizeBars(root){
- for(const bar of root.querySelectorAll('[data-bar-width],[data-bar-height]')){
-   const horizontal=bar.hasAttribute('data-bar-width');
-   const n=Number(horizontal?bar.dataset.barWidth:bar.dataset.barHeight);
-   bar.style[horizontal?'width':'height']=Math.max(0,Math.min(100,n||0))+'%';
- }
-}
+function sizeBars(root){motion.bars(root)}
 let data,idx=0,filter='all',pageKey='overview',timer,fx=6.7017;
 let range='all',modelFilter='',loading=false,zoom=0;
 const savedMetrics={overview:'remaining',history:'n'};
@@ -150,7 +144,11 @@ function ledgerDetail(r){
 
 function modal(title,html,kind=''){
  closeTools();hideFilterPanel();$('modal').dataset.view=kind;
- $('tip').hidden=true;$('title').textContent=title;$('content').innerHTML=html;if(!$('modal').open)$('modal').showModal();$('modal').scrollTop=0;
+ $('tip').hidden=true;$('title').textContent=title;
+ const panel=$('modal'),content=$('content');
+ content.innerHTML=html;
+ if(!panel.open)panel.showModal();else motion.enter(content,4,140);
+ panel.scrollTop=0;motion.mark();
 }
 function details(r){
  const a=r.tally,points=r.timeline;
@@ -239,7 +237,10 @@ const workspacePicker=(()=>{
    if(prev&&found<0)resetFilters(false);
  }
  function refresh(){
-   selector.replaceChildren(...data.accounts.map((a,i)=>new Option(title(a),i)));
+   const labels=data.accounts.map(title);
+   if(selector.options.length!==labels.length||labels.some((name,i)=>selector.options[i].textContent!==name)){
+     selector.replaceChildren(...labels.map((name,i)=>new Option(name,i)));
+   }
    selector.value=String(idx);$('accountControl').hidden=!list().length;
    button.disabled=!all.length;
    selector.title=list().length?title(list()):'账号分组';
@@ -307,14 +308,14 @@ function syncHeading(){
  const [title,glyph]=pageInfo[pageKey],project=isProjects();
  $('projectPrefs').hidden=!project;$('ledgerPrefs').hidden=project;
  $('filterSettings').disabled=!data;
- if(project)$('quotaPicker').append($('accountControl'));
- else $('filters').insertBefore($('accountControl'),$('plan').closest('label'));
+ const parent=project?$('quotaPicker'):$('filters');
+ if($('accountControl').parentElement!==parent)parent.insertBefore($('accountControl'),project?null:$('plan').closest('label'));
  $('quotaPicker').hidden=!list().length;
  const periods=project?[]:filteredPeriods();
  $('extraFilters').disabled=!periods.length;
  showResetTime(pageKey==='overview'?periods[0]:null);
  $('export').querySelector('span').textContent=project?'导出跨期汇总':'导出周期记录';
- $('pageTitle').innerHTML=icon(glyph)+title;
+ if($('pageTitle').textContent!==title||!$('pageTitle').firstElementChild)$('pageTitle').innerHTML=icon(glyph)+title;
  for(const b of document.querySelectorAll('.navlist [data-page]')){
    b.setAttribute('aria-pressed',String(pageKey===b.dataset.page));
    if(pageKey===b.dataset.page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
@@ -333,19 +334,21 @@ function syncHeading(){
  document.body.dataset.page=pageKey;
 }
 function navigate(key){
- if(!Object.hasOwn(pageInfo,key))return;
+ if(!Object.hasOwn(pageInfo,key)||key===pageKey)return;
  closeTip();closeTools();hideFilterPanel();
  const previous=pageKey;
+ motion.beforePage(previous);
+ if(!isProjects())rememberLedger(previous);
  if(!isProjects())savedMetrics[previous]=metric;
  pageKey=key;
  if(!isProjects())metric=savedMetrics[key];
  if(isProjects())projectPage.switchTo(true,key==='models');
  else{
    if(previous==='projects'||previous==='models')projectPage.switchTo(false);
-   if(previous!==key)resetTable();
+   restoreLedger(key);
    if(data)render();else syncHeading();
  }
- window.scrollTo(0,0);
+ motion.afterPage(key);
 }
 function hideFilterPanel(){
  $('filterPanel').hidden=true;$('filterSettings').setAttribute('aria-expanded','false');
@@ -378,7 +381,7 @@ function status(busy,err){
  const recent=age===0?'刚刚同步':age<60?age+' 分钟前':stamp(data.meta.updated).slice(11,16);
  const label=embedded?'离线快照':err?'重试同步':data?.meta.preview?'上次数据':busy?'同步中':failed?'仅本机':official?recent:age?recent:'本机已更新';
  const detail=err?'连接中断，点击重试':(r?liveStatus(r):'本机记录')+(data?' · '+stamp(data.meta.updated)+' 更新':'');
- $('status').textContent=label;
+ motion.text($('status'),label);motion.refresh(!!busy);
  $('reload').title=data?.meta.preview?stamp(data.meta.updated)+' 的本机汇总 · '+(busy?'正在重新读取':'点击重试'):detail+(embedded?'':' · 点击刷新');
  $('reload').setAttribute('aria-label',embedded?label:label+'，点击刷新');
  $('reload').classList.toggle('syncError',!!failed);
@@ -388,12 +391,15 @@ function resetFilters(paint=true){
  filter='all';range='all';modelFilter='';zoom=0;
  $('fromDate').value='';$('toDate').value='';$('range').value='all';
  resetTable();
- if(paint&&data)render();
+ if(paint&&data)motion.morph($('filters'),render);
 }
 function syncFilters(){
  const options=(id,items,first,format,value)=>{
    const select=$(id);
-   select.replaceChildren(new Option(first,id==='plan'?'all':''),...items.map(k=>new Option(format(k),k)));
+   const list=[[first,id==='plan'?'all':''],...items.map(k=>[format(k),k])];
+   if(select.options.length!==list.length||list.some(([name,id],i)=>select.options[i].value!==id||select.options[i].textContent!==name)){
+     select.replaceChildren(...list.map(([name,id])=>new Option(name,id)));
+   }
    select.value=value;
    if(select.selectedIndex<0)select.selectedIndex=0;
    return select.value;
@@ -425,7 +431,7 @@ function render(){
    curveData=null;
    const noHistory=pageKey==='history'&&!list().some(r=>r.closed);
    const msg=!list().length?'尚未发现周额度记录。完成一次 Codex 对话后刷新，或查看已登记的项目用量。':noHistory?'还没有已结束的周期。下一次重置后，可在这里查看本轮记录。':'当前筛选范围内没有重置记录。';
-   $('body').innerHTML='<div class="panel empty">'+msg+'</div>';return;
+   motion.patch($('body'),'<div class="panel empty">'+msg+'</div>');return;
  }
  const expired=!active(r),isOld=now()-r.last>3600000;
  const notice=[
@@ -439,7 +445,11 @@ function render(){
    r!==list()[0]&&pageKey==='overview'?'选中周期 '+stamp(r.start).slice(0,16):''].filter(Boolean);
  const notes=(notice.length?'<div class="notice">'+icon('info')+notice.join(' · ')+'</div>':'')+
    (scoped.length?'<div class="scopeNote">'+scoped.join(' · ')+'</div>':'');
- $('body').innerHTML=notes+(pageKey==='history'?historySummary(periods):overviewPanel(r))+tableFrame();
+ const scope=JSON.stringify([pageKey,r.owner,r.id,r.start,idx,range,filter,modelFilter,$('fromDate').value,$('toDate').value,fx]);
+ const same=$('body').dataset.scope===scope;
+ $('body').dataset.scope=scope;
+ motion.patch($('body'),notes+(pageKey==='history'?historySummary(periods):overviewPanel(r))+tableFrame(),
+   {keep:'.tablePanel,#plot,#zoom',same});
  drawChart(periods);
  renderTable(periods);
 }
@@ -451,7 +461,7 @@ async function load(force=false){
    if(force)status(true,false);
    const s=await readState(force);
    lastRead={busy:s.busy,error:s.error};
-   $('error').textContent=s.error||'';
+   if($('error').textContent!==(s.error||''))$('error').textContent=s.error||'';
    // Leave an open filter form intact during the background poll. The next poll
    // retrieves the same revision because the acknowledged timestamp stays unchanged.
    if(s.data&&(s.data.meta.updated!==data?.meta.updated||data?.meta.preview&&!s.data.meta.preview)&&((!tool&&$('filterPanel').hidden&&!projectPage.isEditing())||force)){
@@ -489,7 +499,7 @@ function initDashboard(){
  for(const name of ['range','plan','modelFilter','fromDate','toDate']){
    $(name).onchange=()=>{
      filter=$('plan').value;modelFilter=$('modelFilter').value;range=$('range').value;
-     resetTable();render();
+     resetTable();motion.morph($('filters'),render);
    };
  }
  for(const btn of document.querySelectorAll('.navlist [data-page]'))btn.onclick=()=>navigate(btn.dataset.page);
@@ -497,6 +507,6 @@ function initDashboard(){
  $('export').onclick=()=>{hideFilterPanel();return isProjects()?projectPage.download():exportPeriods(tablePeriods())};
  window.addEventListener('scroll',closeTip,true);
  window.addEventListener('resize',closeTip);
- syncHeading();
+ syncHeading();motion.ready();
  if(embedded){workspacePicker.setSource(embedded);lastRead={};render();status(false,false)}else load();
 }

@@ -38,7 +38,7 @@ function metricTile({id,name,value,note='',hint='',title='',badge='',selected=fa
 }
 function chartDivider(id,target,visible){
  const text=visible?'收起图表':'展开图表';
- return '<div class="chartDivider"><button class="iconbtn" id="'+id+'" aria-controls="'+target+'" aria-label="'+text+'" title="'+text+'" aria-expanded="'+visible+'">'+icon(visible?'up':'down')+'</button></div>';
+ return '<div class="chartDivider"><button class="iconbtn" id="'+id+'" aria-controls="'+target+'" aria-label="'+text+'" title="'+text+'" aria-expanded="'+visible+'">'+icon('up')+'</button></div>';
 }
 function gridPlot(axis,items,minWidth,scrollId){
  return `<div class="chartbox"><div class="axis">${axis.map(n=>'<span>'+n+'</span>').join('')}</div>
@@ -89,6 +89,7 @@ function overviewPanel(r){
      r.est?num(Math.round(r.est.n))+' Token · '+quality(r)+' · '+r.span+' 个有效点':'等待完整的 1% 区间')}
  </div>
  ${chartDivider('toggleChart','plot',chartVisible)}
+ <div class="chartFold"><div class="foldInner">
  <div class="chartTools between" id="overviewTools">
    <div class="flex chartTitle"><h2 id="chartName"></h2>${pace?'<span class="paceHint" title="按近期速度估算">'+pace+'</span>':''}</div>
    <div class="toolbar">
@@ -98,7 +99,7 @@ function overviewPanel(r){
      </select></label>
    </div>
  </div>
- <div id="plot"></div>
+ <div id="plot"></div></div></div>
  </section>`;
 }
 function bars(periods){
@@ -187,18 +188,20 @@ function drawChart(periods=filteredPeriods()){
  if($('chartMode'))$('chartMode').value=metric;
  $('chartName').textContent=live?'已用比例 · '+(zoom?zoom+' 小时':'全周期'):pageKey==='history'?metricDefs[metric][0]+' · 按周期':'各周期对比';
  $('overviewTools').hidden=!chartVisible;
- toggle.innerHTML=icon(chartVisible?'up':'down');
  toggle.title=chartVisible?'收起图表':'展开图表';
  toggle.setAttribute('aria-label',toggle.title);toggle.setAttribute('aria-expanded',String(chartVisible));
  for(const btn of document.querySelectorAll('[data-kpi]'))btn.setAttribute('aria-pressed',String(btn.dataset.kpi===metricDefs[metric][2]));
- plot.hidden=!chartVisible;
+ motion.fold(plot,chartVisible);
  if($('zoom'))$('zoom').hidden=!live||!chartVisible;
- if(!chartVisible){plot.replaceChildren();return}
- if($('zoom'))$('zoom').innerHTML=live?[[0,active(periods[0])?'本轮':'全周期'],[24,'24 小时'],[1,'1 小时']].map(([h,s])=>'<button data-zoom="'+h+'" aria-pressed="'+(h===zoom)+'">'+s+'</button>').join(''):'';
- plot.innerHTML=live?livePlot(periods[0]):bars(periods);
+ if(!chartVisible)return;
+ if($('zoom'))motion.patch($('zoom'),live?[[0,active(periods[0])?'本轮':'全周期'],[24,'24 小时'],[1,'1 小时']].map(([h,s])=>'<button data-zoom="'+h+'" aria-pressed="'+(h===zoom)+'">'+s+'</button>').join(''):'');
+ const old=plot.dataset.metric;plot.dataset.metric=metric;
+ const changed=motion.patch(plot,live?livePlot(periods[0]):bars(periods));
+ if(changed&&old&&old!==metric)motion.enter(plot,0,180);
+ if(live)motion.line(plot,changed);
  if($('scroll')){
    const area=plot.querySelector('.plot');area.style.minWidth=area.dataset.min+'px';
-   sizeBars(plot);$('scroll').scrollLeft=$('scroll').scrollWidth;
+   sizeBars(plot);if(changed&&old!==metric)$('scroll').scrollLeft=$('scroll').scrollWidth;
  }
  const curve=$('curvePlot');
  if(curve){
@@ -224,8 +227,8 @@ function bindCharts(){
    const {kpi,zoom:scale,open,hint}=target.dataset;
    if(open){const r=list().find(r=>r.id===open);if(r)details(r);return}
    if(hint){modal('指标说明','<p>'+esc(target.title)+'</p><button class="link" id="moreHelp">查看全部统计口径 '+icon('arrow')+'</button>','guide');return}
-   if(kpi){metric=kpi;chartVisible=true}
-   else if(scale!=null)zoom=Number(scale);
+   if(kpi){if(metric===kpi&&chartVisible)return;metric=kpi;chartVisible=true}
+   else if(scale!=null){if(zoom===Number(scale))return;zoom=Number(scale)}
    else if(target.id==='toggleChart')chartVisible=!chartVisible;
    else return;
    savePref('chart',chartVisible?'open':'closed');drawChart();

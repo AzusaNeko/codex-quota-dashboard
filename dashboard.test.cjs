@@ -26,6 +26,60 @@ test('Web, snapshot and desktop templates have explicit independent data readers
    assert.doesNotMatch(html,/\/\*(?:STYLES|SCRIPTS)\*\//);
  }
 });
+test('Motion respects the system, cancels running transitions and stays off across suspension',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'motion.js'),'utf8');
+ const listeners={},system={matches:false,addEventListener:(key,fn)=>listeners.system=fn};
+ let cancelled=0;
+ const root={dataset:{},toggleAttribute(){},hasAttribute(){return false}};
+ const document={documentElement:root,hidden:false,addEventListener:(key,fn)=>listeners[key]=fn,
+   getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[],
+   getAnimations:()=>[{cancel(){cancelled++}}]};
+ const browser={addEventListener:(key,fn)=>listeners[key]=fn};
+ const api=require('node:vm').runInNewContext(source+'\nmotion',{window:browser,document,
+   matchMedia:()=>system,requestAnimationFrame:()=>1,cancelAnimationFrame(){}});
+ assert.equal(api.mode,'standard');system.matches=true;listeners.system();
+ assert.equal(api.preference,'standard');assert.equal(api.mode,'reduced');
+ api.apply('off');system.matches=false;listeners.system();assert.equal(api.mode,'off');
+ const before=cancelled;document.hidden=true;listeners.visibilitychange();assert(cancelled>before);
+ document.hidden=false;listeners.visibilitychange();assert.equal(api.mode,'off');
+ api.apply('reduced');assert.equal(api.mode,'reduced');api.apply('standard');assert.equal(api.mode,'standard');
+});
+test('The native service saves motion independently, rejects invalid modes and restores on restart',async t=>{
+ const dir=fs.mkdtempSync(path.join(process.env.QUOTA_TEST_PARENT||os.tmpdir(),'quota-motion-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const original={appearance:{mode:'dark',opacity:50,blur:true,text:'light'},compact:true,auto:false,live:false,alerts:false,fx:6.7};
+ const settings=path.join(dir,'window.json');
+ fs.writeFileSync(settings,JSON.stringify(original));
+ fs.mkdirSync(path.join(dir,'empty','sessions'),{recursive:true});
+ async function run(modes){
+   const child=require('node:child_process').spawn(process.execPath,[path.join(__dirname,'service.cjs')],{
+     windowsHide:true,env:{...process.env,QUOTA_OFFLINE:'1',QUOTA_DATA:dir,QUOTA_CACHE:path.join(dir,'cache'),CODEX_HOME:path.join(dir,'empty')},
+     stdio:['pipe','pipe','ignore']});
+   const timer=setTimeout(()=>child.kill(),12000);
+   const done=new Promise((resolve,reject)=>{child.on('error',reject);child.on('exit',code=>code===0?resolve():reject(Error('offline service exit '+code)))});
+   const messages=[];
+   require('node:readline').createInterface({input:child.stdout}).on('line',line=>{
+     const event=JSON.parse(line);if(event.id){
+       messages.push(event.event==='error'?'invalid':event.data.motion);
+       if(messages.length===modes.length)child.stdin.end();
+     }
+   });
+   modes.forEach((m,i)=>child.stdin.write(JSON.stringify({op:'opts',args:m===null?['read']:['motion',m],id:i+1})+'\n'));
+   try{await done}finally{clearTimeout(timer)}
+   return messages;
+ }
+ assert.deepEqual(await run([null,'standard','reduced','off','unexpected']),['standard','standard','reduced','off','invalid']);
+ assert.deepEqual(await run([null]),['off']);
+ assert.deepEqual(JSON.parse(fs.readFileSync(settings,'utf8')),{...original,motion:'off'});
+});
+test('Desktop and web use one motion policy and no blanket transitions',()=>{
+ const make=require('./template.cjs');
+ for(const page of [make(),make.desktop().html]){
+   assert.match(page,/--motion-chart:350ms/);assert.doesNotMatch(page,/transition\s*:\s*all\b|will-change\s*:/);
+ }
+ assert.doesNotMatch(make(),/id="motionMode"/);
+ assert.match(make.desktop().js,/id="motionMode"/);
+});
 test('Only the local Windows dashboard receives caption controls and narrow window permissions',()=>{
  const template=require('./template.cjs'),web=template(),desktop=template.desktop();
  assert.doesNotMatch(web,/windowControls|winMinimize|winMaximize|winClose|tauriDragRegion/);

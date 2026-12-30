@@ -1,3 +1,7 @@
+
+.motionSetting{margin-top:10px;padding-top:9px;border-top:1px solid var(--rule)}
+#motionMode{min-width:154px;height:30px}
+#motionHint{min-height:19px}
 .stripSettings{border-block:1px solid var(--rule);padding:13px 0 10px;margin:12px 0}
 .overlay[data-view=settings] .stripSettings h3{margin:0}
 .stripSettings select{height:30px;min-width:154px}

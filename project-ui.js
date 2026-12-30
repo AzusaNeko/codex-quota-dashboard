@@ -54,19 +54,27 @@ const projectPage=(()=>{
  const current=()=>pages[Number(reverse)];
  const quotaColumns=['周额度账号','今日在本轮计入Token','估算满周Token','今日占周额度（估算）'];
  const results=createUsageTable(drill,heat,quotaFields,quotaColumns);
- let initialized=false;
+ let initialized=false,catalogCache;
+ const layouts=new Map();
  function remember(){
    try{localStorage.setItem(storageKey,JSON.stringify({key:pages[0].project,range:period,day,include,showCost,reverse,
      modelKey:pages[1].model,projectOrder,fullNumbers,pages}))}catch{}
  }
- function switchTo(show,byModel=reverse){
+ function switchTo(show,byModel=reverse,drilling=false){
    window.quotaDesktop?.tab(show);
    enabled=show;host.hidden=!show;closeTip();results.close();resize?.disconnect();
    if(!show)return;
    const changed=byModel!==reverse;
+   if(changed&&initialized)layouts.set(reverse,{stat,visible,period,day,dayOnly,result:results.save()});
    reverse=byModel;pageKey=reverse?'models':'projects';
-   if(changed||!initialized){results.reset(primaryTab());stat='n'}
-   syncHeading();render(true);remember();window.scrollTo(0,0);
+   const previous=layouts.get(reverse);
+   if(previous&&changed&&!drilling){
+     ({stat,visible,period,day,dayOnly}=previous);
+     results.restore(previous.result);
+   }else if(changed||!initialized||drilling){
+     results.reset(primaryTab());stat='n';dayOnly=false;
+   }
+   syncHeading();render(true);remember();
  }
  function primaryTab(){
    const p=current();
@@ -76,9 +84,9 @@ const projectPage=(()=>{
    const target=kind==='model',p=pages[Number(target)],prior=current();
    Object.assign(p,{scope:prior.scope,from:prior.from,to:prior.to,model:target?row.model:'',project:target?'all':row.key});
    if(onMap())Object.assign(p,{scope:'custom',from:dayOnly?day:chart.start,to:dayOnly?day:chart.stop});
-   if(!target)stat='n';
-   results.reset(target?'project':'model');
-   switchTo(true,target);
+   motion.beforePage(pageKey);
+   switchTo(true,target,true);
+   motion.afterPage(pageKey);
  }
  function chooseRange(scope){
    const p=current();
@@ -123,20 +131,20 @@ const projectPage=(()=>{
      if(bin!=null){usageChart.detail(view.bins[+bin],showCost);return}
      if(hint){modal('指标说明','<p>'+usageChart.hints[hint]+'</p><button id="moreHelp" class="link">统计口径 '+icon('arrow')+'</button>','guide');return}
      const wasMap=onMap();
-     if(id){stat=id;visible=true}
+     if(id){if(id===stat&&visible)return;stat=id;visible=true}
      else if(b.id==='pToggleChart')visible=!visible;
      else return;
      savePref('usageChart',visible?'open':'closed');
      if(wasMap!==onMap()){
-       dayOnly=false;render(true);
-       host.querySelector('[data-stat="'+id+'"]')?.focus({preventScroll:true});
+       dayOnly=false;motion.morph($('pPlot'),()=>render(true));
+       if(e.detail===0&&document.activeElement===b)b.focus({preventScroll:true});
      }else drawTrend();
    });
    for(const ev of ['pointerover','focusin'])host.addEventListener(ev,e=>{
      const b=e.target.closest('[data-bin]');if(b)usageChart.tip(b,view,stat,reverse);
    });
    for(const ev of ['pointerout','focusout'])host.addEventListener(ev,e=>{if(e.target.closest('[data-bin]'))closeTip()});
-   resize=new ResizeObserver(()=>{
+   resize=motion.resizeObserver(()=>{
      if(measured?.plot.isConnected&&measured.plot.clientWidth)measured.layout();
      if($('pGrid'))fitCalendar();
    });
@@ -157,10 +165,10 @@ const projectPage=(()=>{
    const week=!onMap()&&p.scope==='today'?'<button id="pQuota" class="pQuota" title="'+esc(weekTitle)+'">今日占周额度 '+weekLine(focus.key)+icon('info')+'</button>':'';
    const dates=onMap()?`<span class="mapPeriod">${icon('calendar')}${chart.start} – ${chart.stop}</span>`:
      `<label class="control">${icon('calendar')}<select id="pTime" aria-label="用量时间范围">${time}</select></label>${custom}`;
-   $('projectTools').innerHTML=`${dates}
+   motion.patch($('projectTools'),`${dates}
     <span class="divider"></span>${reverse?model+project:project+model}
     ${reset?'<button class="iconbtn" id="pReset" aria-label="重置筛选" title="重置筛选">'+icon('reset')+'</button>':''}
-    <span class="pScopeLabel" title="本机已登记项目，包含全部账号。仅周额度占比按所选账号计算">本机 · 全账号</span>${week}`;
+    <span class="pScopeLabel" title="本机已登记项目，包含全部账号。仅周额度占比按所选账号计算">本机 · 全账号</span>${week}`);
    if($('pTime'))$('pTime').value=p.scope;
    $('pSelect').value=key;$('pModel').value=modelKey;
    $('pSelect').title=(key==='all'?'全部项目':focus.name)+' · '+orders.find(o=>o[0]===projectOrder)[1];
@@ -188,12 +196,20 @@ const projectPage=(()=>{
    }
    const priorDay=today,p=current();
    today=usageView.stamp(data.meta.updated).slice(0,10);
-   const full=M.build(d,today,true);
-   const models=M.compareModels(full.all.price,'',today).rows;
+   if(catalogCache?.source!==d||catalogCache.date!==today){
+     const full=M.build(d,today,true);
+     catalogCache={source:d,date:today,full,models:M.compareModels(full.all.price,'',today).rows,views:new Map()};
+   }
+   const {full,models}=catalogCache;
    if(!models.some(x=>x.model===p.model))p.model='';
    if(!full.list.some(x=>x.key===p.project))p.project='all';
    modelKey=p.model;key=p.project;
-   summary=modelKey||!include?M.build(d,today,include,modelKey):full;
+   const subset=include+'|'+modelKey;
+   if(catalogCache.subset!==subset){
+     catalogCache.subset=subset;
+     catalogCache.summary=modelKey||!include?M.build(d,today,include,modelKey):full;
+   }
+   summary=catalogCache.summary;
    focus=summary.list.find(x=>x.key===key)||summary.all;
    accountLabel=$('account').selectedOptions[0]?.textContent||'无额度账号';
    weekUsage=M.weekUsage(list()[0],data.meta.updated,include,modelKey);
@@ -201,22 +217,34 @@ const projectPage=(()=>{
    const years=[...new Set([year,...dates.map(s=>s.slice(0,4))])].sort().reverse();
    rangeOptions=option('half','近 26 周')+option('year','近 365 天')+years.map(y=>option(y,y+' 年')).join('');
    if(/^\d{4}$/.test(period)&&!years.includes(period))period='half';
-   chart=M.calendar(focus.days,today,period);
+   if(catalogCache.daySource!==focus.days||catalogCache.period!==period){
+     catalogCache.daySource=focus.days;catalogCache.period=period;
+     chart=M.calendar(focus.days,today,period);
+   }
    if(!day||day<chart.start||day>chart.stop||day===priorDay&&p.scope!=='picked')day=chart.stop;
    // Migrate the old shared heatmap scopes to an equivalent trend date range once.
    if(!reverse&&(p.scope==='picked'||p.scope==='calendar')){
      p.from=p.scope==='picked'?day:chart.start;p.to=p.scope==='picked'?day:chart.stop;p.scope='custom';remember();
    }
-   controls(models,d);
+   if(resetScroll&&$('projectTools').firstElementChild)motion.morph($('filters'),()=>controls(models,d));
+   else controls(models,d);
    const periodRange=usageView.range(onMap()?'calendar':p.scope,today,dates[0],{...chart,from:p.from,to:p.to,picked:day});
-   view=usageView.analyze(summary,d,periodRange,{updated:data.meta.updated,project:key,include,incomplete:!!(data.meta.errors||data.meta.skipped||!data.meta.files)});
+   const scope=JSON.stringify([reverse,subset,key,periodRange?.scope,periodRange?.start,periodRange?.stop,fx]);
+   const revision=scope+'|'+data.meta.updated;
+   const cache=catalogCache.views.get(reverse);
+   if(cache?.revision===revision)view=cache.view;
+   else{
+     view=usageView.analyze(summary,d,periodRange,{updated:data.meta.updated,project:key,include,incomplete:!!(data.meta.errors||data.meta.skipped||!data.meta.files)});
+     catalogCache.views.set(reverse,{revision,view});
+   }
    if(!view){host.innerHTML='<div class="panel empty">请检查日期范围，截止日不能晚于今天。</div>';return}
    if(stat==='usd'&&(!showCost||!reverse)||stat==='active'&&reverse&&showCost)stat='n';
    const alert=[data.meta.errors||data.meta.skipped?'部分记录未读取':'',view.total.partial?'部分历史缺少分项':'',
       showCost&&view.total.unknown?tok(view.total.unknown)+' Token 未定价':''].filter(Boolean).join(' · ');
    const before=$('pDataScroll'),pos=before&&!resetScroll?[before.scrollLeft,before.scrollTop]:[0,0];
-   host.innerHTML='<div id="pContent">'+(alert?'<div class="notice">'+icon('info')+alert+'</div>':'')+
-     usageChart.panel(view,stat,reverse,showCost,visible)+'<section id="pResult" class="panel tablePanel"></section></div>';
+   const same=host.dataset.scope===scope;host.dataset.scope=scope;
+   motion.patch(host,'<div id="pContent">'+(alert?'<div class="notice">'+icon('info')+alert+'</div>':'')+
+     usageChart.panel(view,stat,reverse,showCost,visible)+'<section id="pResult" class="panel tablePanel"></section></div>',{keep:'#pResult,#pPlot',same});
    drawTrend();
    renderResults();
    if($('pDataScroll')){$('pDataScroll').scrollLeft=pos[0];$('pDataScroll').scrollTop=pos[1]}
@@ -228,12 +256,12 @@ const projectPage=(()=>{
      {updated:data.meta.updated,project:key,include}):view;
    results.render({view:rows,byModel:reverse,onHeat:()=>{current().scope='calendar';remember();render(true)},project:key,
      projectName:key==='all'?'全部项目':focus.name,model:modelKey,showCost,include,weekUsage,weekLine,scope});
-   if($('pTableScope'))$('pTableScope').textContent=dayOnly?'下方表格 · '+day:'下方表格 · 整个区间';
+   if($('pTableScope'))motion.text($('pTableScope'),dayOnly?'下方表格 · '+day:'下方表格 · 整个区间');
    if(onMap()&&$('pAnalyzeRange'))$('pAnalyzeRange').hidden=!dayOnly;
  }
  function heat(panel){
    const top=onMap();
-   panel.insertAdjacentHTML('beforeend',`<div class="pHeat">
+   const frame=`<div class="pHeat">
      <div class="between pHeatHead"><span id="pCaption">${chart.keys.length} 个活跃日${top?'':' · '+fmt(chart.total)+' Token'}</span>
        <div class="toolbar"><button id="pToday" class="btn">今天</button>
          <label class="control">${icon('calendar')}<select id="pRange" aria-label="日历范围">${rangeOptions}</select></label>
@@ -245,7 +273,13 @@ const projectPage=(()=>{
        <span>少 ${[0,1,2,3,4].map(l=>'<i class="pLevel'+l+'"></i>').join('')} 多</span></div>
      </div><div id="pFocus"></div></div>
      <div class="pDayActions toolbar"><button class="btn" id="pAnalyzeDay">查看当日明细</button><button class="btn" id="pRankProjects">当日项目排名</button></div>
-   </div>`);
+   </div>`;
+   if(top){
+     const entering=panel.dataset.metric!=='heat';
+     panel.dataset.metric='heat';
+     motion.patch(panel,frame,{keep:'#pGrid,#pFocus'});
+     if(entering)motion.enter(panel,4);
+   }else panel.insertAdjacentHTML('beforeend',frame);
    $('pRange').value=period;
    $('pRange').onchange=e=>{period=e.target.value;day='';dayOnly=false;remember();render(true)};
    $('pToday').onclick=()=>{if(today>chart.stop||today<chart.start)period='half';day=today;dayOnly=top;remember();render(true)};
@@ -286,8 +320,8 @@ const projectPage=(()=>{
      const gap=Math.max(2,Math.min(5,Math.round(space/chart.n*.16)));
      const max=innerHeight<720?17:innerHeight<880?21:25;
      const side=Math.max(12,Math.min(max,Math.round(space/chart.n)-gap));
-     grid.style.setProperty('--day-size',side+'px');
-     grid.style.setProperty('--heat-gap',gap+'px');
+     if(grid.style.getPropertyValue('--day-size')!==side+'px')grid.style.setProperty('--day-size',side+'px');
+     if(grid.style.getPropertyValue('--heat-gap')!==gap+'px')grid.style.setProperty('--heat-gap',gap+'px');
    }
    keepVisible(grid.querySelector('[aria-pressed=true]'));
  }
@@ -324,7 +358,8 @@ const projectPage=(()=>{
      }
      html+='</div>';
    }
-   const grid=$('pGrid');grid.innerHTML=html;
+   const grid=$('pGrid');grid.classList.toggle('pAnnual',chart.n>30);
+   motion.patch(grid,html);
    const show=b=>{
      const tip=$('tip'),rect=b.getBoundingClientRect();
      tip.textContent=b.getAttribute('aria-label');tip.hidden=false;
@@ -359,7 +394,9 @@ const projectPage=(()=>{
        '<div class="between"><span>'+title+'</span><b>'+num(sum(k))+'</b></div>').join('')+'</div>':
      '<div class="hint">历史记录缺少完整分项</div>'):'';
    $('pFocus').classList.toggle('pExact',fullNumbers);
-   $('pFocus').innerHTML=`<div class="between pFocusTop"><strong>${day}</strong>
+   const panel=$('pFocus'),previous=panel.dataset.day;
+   panel.dataset.day=day;
+   const changed=motion.patch(panel,`<div class="between pFocusTop"><strong>${day}</strong>
     <div class="segments" role="group" aria-label="用量显示方式">
      <button data-format="short" aria-pressed="${!fullNumbers}" title="按万、亿显示">简写</button>
      <button data-format="exact" aria-pressed="${fullNumbers}" title="显示完整数字和用量分项">详情</button>
@@ -367,8 +404,9 @@ const projectPage=(()=>{
    <div class="pDaily" title="${num(v)} Token">${daily} <em>Token</em>${priceLine(focus.price.days[day])}</div>
    <small class="pDailyRank">${ranking<0?'当日无记录':'区间第 '+(ranking+1)+' 位'}</small>
    ${breakdown}<div class="pRankTitle">用量最高的日期</div>
-   ${best.map((d,i)=>`<button class="pRank" data-peak="${d}" title="${d} · ${num(focus.days[d])} Token"><span>${i+1}</span>${dateLabel(d)}<i><b data-bar-width="${focus.days[d]*100/focus.days[best[0]]}"></b></i><strong>${fullNumbers?num(focus.days[d]):fmt(focus.days[d])}</strong></button>`).join('')||'<small>该区间暂无记录</small>'}`;
-   sizeBars($('pFocus'));
+   ${best.map((d,i)=>`<button class="pRank" data-peak="${d}" title="${d} · ${num(focus.days[d])} Token"><span>${i+1}</span>${dateLabel(d)}<i><b data-bar-width="${focus.days[d]*100/focus.days[best[0]]}"></b></i><strong>${fullNumbers?num(focus.days[d]):fmt(focus.days[d])}</strong></button>`).join('')||'<small>该区间暂无记录</small>'}`);
+   if(changed&&previous)motion.enter(panel,previous===day?0:4,155);
+   sizeBars(panel);
    $('pFocus').onclick=e=>{
      const format=e.target.closest('[data-format]');
      if(format){

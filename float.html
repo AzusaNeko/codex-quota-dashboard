@@ -36,6 +36,13 @@ button:active,aside button:active{background:var(--press)}
  #strip .cell,#strip svg,#strip small,#strip button{color:CanvasText;filter:none}
  #strip .warn b{color:LinkText}
 }
+#strip{transition:background-color 110ms ease,color 120ms ease,opacity 140ms ease}
+#strip:where(.grab),#strip.grab *{transition:none}
+#plan:before{transition:width 280ms cubic-bezier(.2,0,0,1),background-color 120ms ease}
+button{transition:background-color 100ms ease,color 100ms ease}
+:root[data-motion=reduced] #plan:before,#plan.resetProgress:before{transition-property:background-color}
+:root[data-motion=reduced] #strip{transition-duration:85ms}
+:root[data-motion=off] *, :root[data-motion=off] *:before{transition:none!important;animation:none!important}
 </style></head><body>
 <div id="strip" title="拖动调整位置 · 双击打开看板 · 右键设置">
 <div class="cell" id="plan"><svg viewBox="0 0 24 24"><path d="M4 19a10 10 0 1 1 16 0M12 14l5-7M4 13h2m12 0h2M7 7l1.2 1.3M12 5v2"/><circle cx="12" cy="14" r="1.6"/></svg><div><small id="name">Codex</small><b id="left">正在读取</b></div></div>

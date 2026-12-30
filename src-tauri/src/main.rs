@@ -48,6 +48,12 @@ struct State {
     migration: Value,
     smoke: bool,
     interactive_test: bool,
+    #[cfg(target_os = "macos")]
+    strip_epoch: AtomicU64,
+    #[cfg(target_os = "macos")]
+    size_epoch: AtomicU64,
+    #[cfg(target_os = "macos")]
+    prefer_less: AtomicBool,
 }
 fn read(path: &Path) -> Value {
     fs::read(path)
@@ -177,6 +183,7 @@ fn render_strip(a: &AppHandle, mut data: Value) {
     let state = a.state::<State>();
     if let Some(style) = state.preview.lock().unwrap().clone() {
         data["appearance"] = style;
+        data["adjusting"] = json!(true);
     }
     #[cfg(windows)]
     widget::update(a, data, false);
@@ -202,21 +209,39 @@ fn render_strip(a: &AppHandle, mut data: Value) {
         post(a, "bar", "bar", &data);
     }
 }
+fn set_strip(a:&AppHandle,on:bool){
+    let Some(bar)=a.get_window("bar") else{return};
+    #[cfg(windows)]
+    widget::show(&bar,on);
+    #[cfg(target_os="macos")]
+    {
+        let state=a.state::<State>();
+        let epoch=state.strip_epoch.fetch_add(1,SeqCst)+1;
+        if on {let _=bar.show();}
+        post(a,"bar","visible",&json!(on));
+        if !on {
+            let delay=match state.info.lock().unwrap()["motion"].as_str(){
+                Some("off")=>0,Some("reduced")=>85,_=>125,
+            };
+            let app=a.clone();
+            thread::spawn(move||{
+                thread::sleep(Duration::from_millis(delay));
+                let runner=app.clone();
+                let _=app.run_on_main_thread(move||{
+                    if runner.state::<State>().strip_epoch.load(SeqCst)==epoch { let _=bar.hide(); }
+                });
+            });
+        }
+    }
+}
 fn preview_strip(a: &AppHandle, style: Option<Value>) {
     let state = a.state::<State>();
-    let Some(bar) = a.get_window("bar") else { return };
     let open = a.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false));
     let show = style.is_some() && open;
     *state.preview.lock().unwrap() = style.filter(|_| open);
     let payload = state.bar.lock().unwrap().clone();
     render_strip(a, payload);
-    if show {
-        if !bar.is_visible().unwrap_or(true) {
-            let _ = bar.show();
-        }
-    } else if open {
-        let _ = bar.hide();
-    }
+    if open {set_strip(a,show);}
 }
 fn receive(a: &AppHandle, msg: &Value) {
     let s = a.state::<State>();
@@ -232,7 +257,7 @@ fn receive(a: &AppHandle, msg: &Value) {
         "info" => {
             let prev = std::mem::replace(&mut *s.info.lock().unwrap(), data.clone());
             if prev["compact"] != data["compact"] || prev["tibo"] != data["tibo"] {
-                position(a, false);
+                place_strip(a,false,true);
             }
             if prev["pinned"] != data["pinned"] {
                 if let Some(w) = a.get_window("bar") {
@@ -282,7 +307,8 @@ fn strip_size(app: &AppHandle) -> placement::Strip {
         feed: info["tibo"] == true,
     }
 }
-fn position(app: &AppHandle, reset: bool) {
+fn position(app: &AppHandle, reset: bool) {place_strip(app,reset,false)}
+fn place_strip(app: &AppHandle, reset: bool, animate:bool) {
     let Some(w) = app.get_window("bar") else {
         return;
     };
@@ -305,9 +331,38 @@ fn position(app: &AppHandle, reset: bool) {
         return;
     };
     #[cfg(windows)]
-    widget::place(&w, frame);
+    widget::place(&w, frame,animate);
     #[cfg(target_os = "macos")]
     {
+        let token=state.size_epoch.fetch_add(1,SeqCst)+1;
+        let standard=state.info.lock().unwrap()["motion"]=="standard" && !state.prefer_less.load(SeqCst);
+        if animate && standard && w.is_visible().unwrap_or(false) {
+            if let (Ok(pos),Ok(size))=(w.outer_position(),w.inner_size()) {
+                let app=app.clone();
+                thread::spawn(move||{
+                    let start=std::time::Instant::now();
+                    loop {
+                        let state=app.state::<State>();
+                        if token!=state.size_epoch.load(SeqCst){break}
+                        let t=(start.elapsed().as_secs_f64()/0.2).min(1.);
+                        let progress=1.-(1.-t).powi(3);
+                        let mix=|a:i32,b:i32| (a as f64+(b-a) as f64*progress).round() as i32;
+                        let (x,y)=(mix(pos.x,frame.x),mix(pos.y,frame.y));
+                        let (width,height)=(mix(size.width as i32,frame.width) as u32,mix(size.height as i32,frame.height) as u32);
+                        let window=w.clone();
+                        let _=app.run_on_main_thread(move||{
+                            if token==window.state::<State>().size_epoch.load(SeqCst){
+                                let _=window.set_position(tauri::PhysicalPosition::new(x,y));
+                                let _=window.set_size(tauri::PhysicalSize::new(width,height));
+                            }
+                        });
+                        if t>=1. {break}
+                        thread::sleep(Duration::from_millis(16));
+                    }
+                });
+                return;
+            }
+        }
         let _ = w.set_position(tauri::PhysicalPosition::new(frame.x, frame.y));
         let _ = w.set_size(tauri::PhysicalSize::new(
             frame.width as u32,
@@ -375,6 +430,7 @@ fn fold(a: &AppHandle, minimize: bool) {
     if let Some(w) = a.get_webview_window("main") {
         remember_dashboard(a, &w);
         save_layout(a);
+        post(a,"main","suspended",&json!(true));
         let _ = w.hide();
         let app = a.clone();
         thread::spawn(move || {
@@ -391,13 +447,7 @@ fn fold(a: &AppHandle, minimize: bool) {
             });
         });
     }
-    if let Some(w) = a.get_window("bar") {
-        if minimize {
-            let _ = w.hide();
-        } else {
-            let _ = w.show();
-        }
-    }
+    set_strip(a,!minimize);
     menu(a);
 }
 fn show_ready(a: &AppHandle) {
@@ -411,9 +461,8 @@ fn show_ready(a: &AppHandle) {
         let _ = w.show();
         remember_dashboard(a, &w);
         let _ = w.set_focus();
-        if let Some(bar) = a.get_window("bar") {
-            let _ = bar.hide();
-        }
+        set_strip(a,false);
+        post(a,"main","suspended",&json!(false));
         post(a, "main", "command", &json!(action));
     }
 }
@@ -448,8 +497,8 @@ fn expand(app: &AppHandle, cmd: &str) {
             .map(|m| m.work_area().size.to_logical::<f64>(m.scale_factor()))
             .unwrap_or(LogicalSize::new(1410., 930.));
         let init = format!(
-            "window.__quotaMigration={};window.__quotaTest={};",
-            state.migration, state.smoke && !state.interactive_test
+            "window.__quotaMigration={};window.__quotaTest={};window.__quotaMotion={};",
+            state.migration, state.smoke && !state.interactive_test, state.info.lock().unwrap()["motion"]
         );
         let mut builder =
             WebviewWindowBuilder::new(&a, "main", WebviewUrl::App("index.html".into()))
@@ -672,6 +721,12 @@ async fn ui(window: tauri::WebviewWindow, op: String, args: Vec<Value>) -> Resul
         if op != "bar" {
             return Err("bar only".into());
         }
+        #[cfg(target_os="macos")]
+        if matches!(name.as_str(),"down"|"drag"|"reduce"|"allowMotion") {
+            let state=a.state::<State>();
+            state.size_epoch.fetch_add(1,SeqCst);
+            if name=="reduce"||name=="allowMotion" {state.prefer_less.store(name=="reduce",SeqCst);}
+        }
         if name == "ready" {
             let data = a.state::<State>().bar.lock().unwrap().clone();
             if !data.is_null() {
@@ -803,7 +858,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     let migration = platform::legacy(&dir);
     let start_info =
-        json!({"pinned":true,"compact":prefs["compact"]==true,"tibo":prefs["tibo"]==true});
+        json!({"pinned":true,"compact":prefs["compact"]==true,"tibo":prefs["tibo"]==true,"motion":prefs["motion"]});
     app.manage(State {
         dir,
         engine,
@@ -884,7 +939,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     bar.on_window_event(move |e| match e {
         WindowEvent::Moved(p) => {
             #[cfg(windows)]
-            if widget::dragging() {
+            if widget::dragging()||widget::resizing() {
                 return;
             }
             remember_bar(&handle, p.x, p.y);
@@ -894,10 +949,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         _ => {}
     });
     if !smoke || interactive_test {
-        bar.show()?;
-        if !bar.is_visible().unwrap_or(true) {
-            bar.show()?;
-        }
+        set_strip(&a,true);
     }
     service(&a)?;
     if smoke && !interactive_test {

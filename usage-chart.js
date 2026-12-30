@@ -56,17 +56,16 @@ const usageChart=(()=>{
        title:value==null?'缺少可用分项':text(k,value,true),hint:hints[k],selected:k===id,project:true});
    }).join('');
    return `<section class="panel analysis usagePanel"><div class="kpis">${cards}</div>
-    ${chartDivider('pToggleChart','pPlot',visible)}<div id="pPlot" ${visible?'':'hidden'}></div></section>`;
+    ${chartDivider('pToggleChart','pPlot',visible)}<div class="chartFold"><div class="foldInner"><div id="pPlot" ${visible?'':'hidden'}></div></div></div></section>`;
  }
  function draw(view,id,reverse,visible){
    const host=$('pPlot');if(!host)return;
    const heading=name(id,reverse);
    for(const btn of document.querySelectorAll('[data-stat]'))btn.setAttribute('aria-pressed',String(btn.dataset.stat===id));
    const toggle=$('pToggleChart');toggle.title=visible?'收起图表':'展开图表';
-   toggle.innerHTML=icon(visible?'up':'down');
    toggle.setAttribute('aria-label',toggle.title);toggle.setAttribute('aria-expanded',String(visible));
-   host.hidden=!visible;
-   if(!visible||id==='heat'){host.replaceChildren();return}
+   motion.fold(host,visible);
+   if(!visible||id==='heat')return;
    const currency=id==='usd',pct=id==='cache',factor=currency?fx:1;
    const isLine=pct&&!reverse;
    const values=view.bins.map(b=>b.values[id]);
@@ -89,19 +88,24 @@ const usageChart=(()=>{
    const title=(id==='n'?'Token':heading)+' · '+units[view.unit];
    const unavailable=values.every(v=>v==null);
    const hint=unavailable?'<span class="missingNote">'+(pct?'暂无输入数据':'缺少分项')+'</span>':'';
-   host.innerHTML='<div class="chartTools between"><h2>'+title+'</h2>'+hint+peakValue+'</div>'+
-     gridPlot(axis,(isLine?cacheLine(values,low):'')+bars,Math.max(1,values.length)*15,'pChartScroll');
+   const previous=host.dataset.metric;host.dataset.metric=id;
+   const changed=motion.patch(host,'<div class="chartTools between"><h2>'+title+'</h2>'+hint+peakValue+'</div>'+
+     gridPlot(axis,(isLine?cacheLine(values,low):'')+bars,Math.max(1,values.length)*15,'pChartScroll'));
+   if(changed&&previous&&previous!==id)motion.enter(host,0,170);
+   if(isLine)motion.line(host,changed);
    sizeBars(host);
    const plot=host.querySelector('.plot');
    for(const dot of plot.querySelectorAll('.cachePoint'))dot.style.bottom=(Number(dot.dataset.rate)-low)*100/(100-low)+'%';
    plot.style.minWidth=plot.dataset.min+'px';
    const times=Array.from(plot.querySelectorAll('time'));
+   let lastStep=0;
    const layout=()=>{
      const step=Math.max(1,Math.ceil(40*times.length/plot.clientWidth));
-     times.forEach((el,i)=>{el.hidden=(times.length-i-1)%step!==0});
+     if(lastStep===step)return;
+     lastStep=step;times.forEach((el,i)=>{el.hidden=(times.length-i-1)%step!==0});
    };
    layout();
-   $('pChartScroll').scrollLeft=$('pChartScroll').scrollWidth;
+   if(changed)$('pChartScroll').scrollLeft=$('pChartScroll').scrollWidth;
    return {layout,plot};
  }
  function tip(el,view,id,reverse){

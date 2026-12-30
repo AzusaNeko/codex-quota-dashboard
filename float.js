@@ -20,7 +20,20 @@ $('minimize').onclick=()=>bridge.action('minimize');
 $('open').onclick=()=>bridge.action('show');$('date').onclick=()=>bridge.action('calendar');
 $('signal').onclick=()=>bridge.action('signals');
 const system=matchMedia('(prefers-color-scheme: dark)');
-let style={};
+let style={},pref='standard',period;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+function applyMotion(){
+ const next=pref==='standard'&&reduce.matches?'reduced':pref;
+ if(document.documentElement.dataset.motion===next)return;
+ document.documentElement.dataset.motion=next;
+ bridge.action(next==='standard'?'allowMotion':'reduce');
+ if(next!=='standard')for(const a of document.getAnimations())a.cancel();
+}
+reduce.addEventListener('change',applyMotion);
+bridge.visible(on=>{strip.style.opacity=on?'1':'0'});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)for(const a of document.getAnimations())a.cancel();
+});
 function applyStyle(){
  const root=document.documentElement,mode=style.mode;
  const alpha=mode==='clear'?0:mode==='solid'?100:style.opacity??75;
@@ -30,7 +43,11 @@ function applyStyle(){
  root.style.setProperty('--opacity',String(alpha/100));
 }
 system.addEventListener('change',applyStyle);applyStyle();
-bridge.update(({r,signal,cells,appearance,estimateTip,warn,tip})=>{
+bridge.update(({r,signal,cells,appearance,estimateTip,warn,tip,motion,adjusting})=>{
+ pref=motion||'standard';applyMotion();
+ const key=r?.id+'|'+r?.end;
+ $('plan').classList.toggle('resetProgress',key!==period);period=key;
+ strip.style.transitionProperty=adjusting?'opacity':'';
  style=appearance||{};applyStyle();
  $('signal').hidden=!signal;strip.classList.toggle('withFeed',!!signal);
  $('signal').classList.toggle('planned',!!signal?.active);
@@ -46,7 +63,7 @@ bridge.update(({r,signal,cells,appearance,estimateTip,warn,tip})=>{
  strip.title=(tip||'Codex 额度看板')+' · 拖动调整位置 · 双击打开看板 · 右键设置';
 });
 bridge.warning(({left})=>{
- if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+ if(document.documentElement.dataset.motion==='standard'&&!document.hidden){
    $('plan').animate([{boxShadow:'inset 0 0 0 2px var(--warn)'},{boxShadow:'inset 0 0 0 2px transparent'}],{duration:1200,iterations:7});
  }
  $('left').textContent='剩余 '+left+'%';
