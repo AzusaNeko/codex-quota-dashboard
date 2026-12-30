@@ -3,6 +3,7 @@ const embedded=/*EMBED*/null;
 const $=id=>document.getElementById(id);
 const esc=v=>String(v).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const paths={
+ clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 6.5V12l3.5 2',
  sliders:'M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
  dashboard:'M3 3h7v9H3z M14 3h7v5h-7z M3 16h7v5H3z M14 12h7v9h-7z',
  folder:'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M3 10h18',
@@ -310,7 +311,9 @@ function syncHeading(){
  if(project)$('quotaPicker').append($('accountControl'));
  else $('filters').insertBefore($('accountControl'),$('plan').closest('label'));
  $('quotaPicker').hidden=!list().length;
- $('extraFilters').disabled=!filteredPeriods().length;
+ const periods=project?[]:filteredPeriods();
+ $('extraFilters').disabled=!periods.length;
+ showResetTime(pageKey==='overview'?periods[0]:null);
  $('export').querySelector('span').textContent=project?'导出跨期汇总':'导出周期记录';
  $('pageTitle').innerHTML=icon(glyph)+title;
  for(const b of document.querySelectorAll('.navlist [data-page]')){
@@ -327,7 +330,7 @@ function syncHeading(){
  $('range').title='按北京时间的重置日期筛选';
  $('export').title=project?'导出所选项目与模型的全部历史（含逐日用量）':'导出筛选后的完整周期记录 CSV';
  $('calendar').disabled=!data;
- $('export').disabled=project?!data?.projects?.items?.length:!filteredPeriods().length;
+ $('export').disabled=project?!data?.projects?.items?.length:!periods.length;
  document.body.dataset.page=pageKey;
 }
 function navigate(key){

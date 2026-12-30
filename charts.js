@@ -46,23 +46,40 @@ function gridPlot(axis,items,minWidth,scrollId){
     <div class="lines">${axis.map(()=>'<i></i>').join('')}</div>${items}
   </div></div></div>`;
 }
+function showResetTime(r){
+ const host=$('resetTime'),label=$('resetLabel'),date=$('resetAt');
+ host.hidden=!r;
+ if(!r)return;
+ const pending=r.rollingZero?.pending;
+ label.textContent=pending?'重置时间待定':active(r)?'下次重置':'原定重置';
+ date.hidden=!!pending;
+ date.textContent=pending?'':dt(r.end);
+ if(pending)date.removeAttribute('datetime');
+ else date.dateTime=new Date(r.end).toISOString();
+ host.title=pending?'官方周窗口尚未固定':label.textContent+' · '+stamp(r.end)+'（北京时间）';
+}
 function overviewPanel(r){
  const a=r.tally,ended=!active(r),selected=metricDefs[metric][2];
  const source=r.source==='official'?'官方':'本机';
- const time=r.rollingZero?.pending?'重置待定':dt(r.end)+(ended?' 到期':' 重置');
  const next=r.rollingZero?.pending?'结束时间待确定':stamp(r.end);
  const price=a.requests?amount(a):null;
  const today=isoDay(now());
  const todayCalls=list().flatMap(p=>p.days).filter(([d])=>d===today);
  const todayTotal=todayCalls.reduce((sum,[,part])=>sum+part.n,0);
  const tag=label=>'<span class="sourceBadge">'+label+'</span>';
- const kpi=(id,name,value,note,title,badge='')=>metricTile({id,name,value,note,title,badge,selected:selected===id,hint:chartHints[id]});
+ const todayInPeriod=r.days.find(([day])=>day===today)?.[1].n||0;
+ const earlier=todayTotal-todayInPeriod;
+ const tokenHint=ended?chartHints.n:'本轮已用从 '+dt(r.start)+' 起算，今日累计从北京时间 00:00 起算。'+
+   (earlier>0?'今日累计中有 '+num(earlier)+' Token 来自今天的其他周期。':
+     a.n>todayInPeriod?'本轮已用中有 '+num(a.n-todayInPeriod)+' Token 来自今天之前。':'')+
+   '两项都只统计当前账号的本机用量，不含自动审查。';
+ const kpi=(id,name,value,note,title,badge='')=>metricTile({id,name,value,note,title,badge,selected:selected===id,hint:id==='n'?tokenHint:chartHints[id]});
  const pace=ended||data.meta.preview||!r.pace?'':r.pace.eta&&r.pace.eta<r.end?'预计 '+dt(r.pace.eta)+' 用完':r.pace.rate?'预计够用至重置':'近期无增长';
  return `<section class="panel analysis" aria-label="周期指标">
  <div class="kpis">
-   ${kpi('remaining',ended?'末次剩余':'剩余额度',neat(100-r.pc)+'<span>%</span>',time,plan(r)+' · '+source+'读数 '+stamp(r.last)+' · 已用 '+neat(r.pc)+'% · '+next,tag(source))}
-   ${kpi('n','已用 Token',a.requests?tok(a.n,true):'—',ended?'':todayCalls.length?'今日 '+tok(todayTotal):'今日暂无记录',
-     (a.requests?num(a.n)+' Token · '+num(a.requests)+' 次调用':'暂无本机计量')+(!ended?' · 今日按当前账号跨周期合计':''),tag(ended?'该轮':'本轮'))}
+   ${kpi('remaining',ended?'末次剩余':'剩余额度',neat(100-r.pc)+'<span>%</span>','',plan(r)+' · '+source+'读数 '+stamp(r.last)+' · 已用 '+neat(r.pc)+'% · '+next,tag(source))}
+   ${kpi('n',ended?'该轮已用 Token':'本轮已用 Token',a.requests?tok(a.n,true):'—',ended?'':todayCalls.length?'今日累计 '+tok(todayTotal):'今日暂无记录',
+     (a.requests?num(a.n)+' Token · '+num(a.requests)+' 次调用':'暂无本机计量')+(!ended&&todayCalls.length?' · 今日累计 '+num(todayTotal)+' Token（北京时间 00:00 起）':''))}
    ${kpi('money','API 等值',money(price),!a.requests?'':price==null?'未定价':a.unknown?'部分未定价':'',price==null?'无可用金额':money(price)+' · 1 美元 = '+fx+' 元',tag('估算'))}
    ${kpi('est','满周 Token 估算',r.est?tok(r.est.n,true):'—',
      !r.est?'样本不足':gapWarning(r)||r.est.level==='低'?'<span class="warn">'+quality(r)+'</span>':'',

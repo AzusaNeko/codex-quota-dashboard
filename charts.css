@@ -1,3 +1,21 @@
+#resetTime{margin-left:auto;display:flex;align-items:center;gap:6px;min-height:var(--ctrl);white-space:nowrap;color:var(--muted);font-size:13px}
+#resetTime>span:first-child{display:inline-flex}
+#resetTime time{font-weight:550;color:var(--ink);font-variant-numeric:tabular-nums}
+@media(min-width:780px) and (max-width:1200px){
+ .filterbar:has(#resetTime:not([hidden])) #clearFilters span{display:none}
+ .filterbar:has(#resetTime:not([hidden])) #clearFilters{margin:0;width:24px;height:var(--ctrl)}
+}
+@media(min-width:780px) and (max-width:960px){
+ .filterbar:has(#resetTime:not([hidden])){gap:6px}
+ #filters:has(#resetTime:not([hidden]))>.control select{padding-inline:29px 22px}
+ #filters:has(#resetTime:not([hidden]))>.control:after{right:9px}
+ #filters #plan,#filters #range{width:106px;min-width:0}
+ #filters #account,#filters #modelFilter{max-width:142px}
+ #resetTime{gap:4px}
+}
+@media(max-width:779px){
+ #resetTime{min-height:24px}
+}
 .analysis{--plot-height:clamp(105px,14vh,165px);overflow:hidden}
 .kpis,.historySummary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 .kpi{position:relative;min-width:0;display:flex;flex-direction:column;align-items:flex-start;isolation:isolate;padding:14px var(--inner) 13px;gap:2px}

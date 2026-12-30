@@ -78,7 +78,8 @@
         </label>
         <label class="control" data-ledger><span data-icon="card"></span><select id="plan" aria-label="筛选套餐"></select></label>
         <label class="control" data-ledger title="只筛选用过该模型的周期，整轮统计保持不变"><span data-icon="box"></span><select id="modelFilter" aria-label="按使用模型筛选周期"></select></label>
-        <button class="link" id="clearFilters" data-icon="reset" hidden>重置筛选</button>
+        <button class="link" id="clearFilters" data-icon="reset" title="重置筛选" aria-label="重置筛选" hidden><span>重置筛选</span></button>
+        <div id="resetTime" hidden><span data-icon="clock"></span><span id="resetLabel"></span><time id="resetAt"></time></div>
         <div id="projectTools" class="toolbar" hidden></div>
         <div id="periodDates" hidden>
           <input id="fromDate" type="date" aria-label="重置起始日"><span>至</span><input id="toDate" type="date" aria-label="重置截止日">

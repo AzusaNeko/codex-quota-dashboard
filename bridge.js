@@ -43,6 +43,10 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
    await log('viewport '+innerWidth+'x'+innerHeight+' DPR '+devicePixelRatio+' · first ledger and chart '+Math.round(performance.now())+'ms');
    expect(document.documentElement.scrollWidth<=document.documentElement.clientWidth+1,'no page overflow');
    expect(document.querySelectorAll('.metric').length===4,'four metrics');
+   const reset=document.getElementById('resetTime');
+   expect(reset.closest('#filters')&&!reset.hidden&&document.getElementById('resetAt').textContent===dt(list()[0].end),'reset in top filter row');
+   expect(!document.querySelector('[data-kpi=remaining] .metricNote'),'no duplicate reset note');
+   expect(document.querySelector('[data-kpi=n] .metricNote')?.textContent.includes('今日累计'),'calendar day token label');
    const mini=document.querySelector('.mini i');
    expect(mini&&Math.abs(mini.getBoundingClientRect().width/mini.parentElement.getBoundingClientRect().width-.05)<.015,'weekly progress width');
    const bar=document.querySelector('.bar .column');
