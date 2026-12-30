@@ -33,12 +33,16 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
  try{
    await wait(()=>typeof data!=='undefined'&&data?.accounts?.length>0);
    expect(data.projects?.attributed===1440,'fixture total');
-   expect(document.querySelector('.ringtext').textContent.includes('95%'),'weekly quota');
+   expect(document.querySelector('[data-kpi=remaining] .big').textContent.includes('95%'),'weekly quota');
    if(localStorage.getItem('smoke-reopen')){
      await wait(()=>!document.getElementById('projectPane').hidden);
      expect(document.getElementById('pSelect').selectedOptions[0].textContent==='Demo','restored project');
      await log('PASS');return;
    }
+   await document.fonts.ready;
+   await log('viewport '+innerWidth+'x'+innerHeight+' DPR '+devicePixelRatio);
+   expect(document.documentElement.scrollWidth<=document.documentElement.clientWidth+1,'no page overflow');
+   expect(document.querySelectorAll('.metric').length===4,'four metrics');
    const mini=document.querySelector('.mini i');
    expect(mini&&Math.abs(mini.getBoundingClientRect().width/mini.parentElement.getBoundingClientRect().width-.05)<.015,'weekly progress width');
    const bar=document.querySelector('.bar .column');
@@ -49,7 +53,20 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
    expect(document.getElementById('content').innerText.includes('首次观测归零'),'observed reset details');
    click('close');
    await log('rolling zero snapshots merged, reset history and detail verified');
-   await log('overview ready');
+   click('toggleChart');expect(document.getElementById('plot').hidden,'collapse chart');
+   click('toggleChart');expect(!document.getElementById('plot').hidden,'expand chart');
+   for(const id of ['remaining','money','est','n']){
+     const button=document.querySelector('[data-kpi="'+id+'"]');button.click();
+     expect(button.getAttribute('aria-pressed')==='true'&&document.getElementById('plot').children.length,'metric '+id);
+   }
+   for(const id of ['models','mix','records']){
+     document.querySelector('[data-tab="'+id+'"]').click();
+     expect(document.querySelector('#rows tr'),'table '+id);
+     expect(await exportDetails(),'native CSV '+id);
+   }
+   click('historyTab');expect(document.querySelectorAll('#rows tr').length===1,'closed history');
+   click('overviewTab');
+   await log('overview ready: metric selection, ledger tabs, native CSV exports, history and collapse');
    click('compareModel');expect(document.getElementById('modelCompare').open,'compare');click('cmpClose');
    click('calendar');expect(document.querySelector('.calday'),'calendar');click('close');openCalendar(true);expect(document.querySelector('.nextreset'),'forecast');click('close');await log('calendar and comparison');
    const priorFeed=publicFeed,personalEnd=list()[0].end;
@@ -90,12 +107,12 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
    checkCalendar(365);
    click('pToday');checkCalendar(182);
    await log('calendar grid verified, 26 weeks and 365 days');
-   expect(document.querySelector('.pWeekShare').textContent.includes('今日占周额度'),'weekly share');
+   expect(document.querySelector('.pWeekCard').textContent.includes('今日占周额度'),'weekly share');
    click('pCostToggle');expect(document.querySelectorAll('.pCard .pCost')[2].textContent==='¥0.10','price');click('pCostToggle');
    document.querySelector('.pDrill').click();expect(document.querySelector('.pDistribution .pShare').textContent==='100.0%','shares');
    document.querySelector('.pDistribution .pDrill').click();
-   await document.getElementById('pCSV').onclick();
-   await log('project export');const time=data.meta.updated;click('pRefresh');await wait(()=>data.meta.updated>time);
+   await document.getElementById('export').onclick();
+   await log('project export');const time=data.meta.updated;click('reload');await wait(()=>data.meta.updated>time);
    localStorage.setItem('smoke-reopen','1');await log('REOPEN');
  }catch(e){await log('FAIL '+String(e).slice(0,140))}
 });

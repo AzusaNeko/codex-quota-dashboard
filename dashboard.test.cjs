@@ -3,6 +3,72 @@ const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const os=require('node:os'),path=require('node:path'),fs=require('node:fs'),crypto=require('node:crypto');
 const {period,cost,summarize}=require('./periods.cjs');
+const ledgerView=require('./ledger-view.cjs');
+test('Web, snapshot and desktop templates have explicit independent data readers',()=>{
+ const template=require('./template.cjs'),desktop=template.desktop(),web=template();
+ const {Script}=require('node:vm');
+ const source=web.match(/<script>\n([\s\S]+?)\n<\/script>/)[1];
+ assert.doesNotThrow(()=>new Script(source));
+ assert.doesNotThrow(()=>new Script(desktop.js));
+ assert.match(source,/await fetch\(force/);
+ assert.equal(source.split('/*EMBED*/null').length,2);
+ assert.doesNotMatch(source,/quotaDesktop\.command\(/);
+ assert.doesNotMatch(desktop.js,/await fetch\(/);
+ assert.match(desktop.js,/quotaDesktop\.read\(/);
+ assert.match(desktop.js,/quotaDesktop\.save\(/);
+ assert.match(desktop.js,/quotaDesktop\.command\(/);
+ assert.match(desktop.html,/<script src="\.\/bridge.js"><\/script><script src="\.\/renderer.js">/);
+ for(const html of [web,desktop.html]){
+   const shell=html.split('<script')[0];
+   const ids=[...shell.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);
+   assert.equal(ids.length,new Set(ids).size);
+   for(const id of ['overviewTab','projectTab','modelTab','historyTab','calendar','account','export','projectPane','modal','options'])assert(ids.includes(id),id);
+   assert.doesNotMatch(html,/\/\*(?:STYLES|SCRIPTS)\*\//);
+ }
+});
+test('Filters select whole reset cycles at Beijing-day boundaries without modifying usage',()=>{
+ const day=t=>new Date(t+28800000).toISOString().slice(0,10);
+ const selected={start:Date.parse('2026-12-29T16:00:00Z'),plan:'pro',closed:true,tally:{n:150},models:[['a',{n:50}],['b',{n:100}]]};
+ const all=[{...selected,start:selected.start-1},selected,{...selected,closed:false},{...selected,plan:'team'}];
+ const before=JSON.stringify(all);
+ const filter={history:true,from:'2026-12-30',to:'2026-12-30',plan:'pro',model:'b'};
+ const result=ledgerView.select(all,filter,day);
+ assert.equal(result.length,1);assert.equal(result[0],selected);assert.equal(result[0].tally.n,150);
+ assert.equal(ledgerView.select(all,{...filter,model:'missing'},day).length,0);
+ assert.equal(ledgerView.select(all,{...filter,history:false,plan:'all'},day).length,3);
+ assert.equal(JSON.stringify(all),before);
+});
+test('Model details preserve unpriced usage, exact shares and source cycles',()=>{
+ const a=cost('gpt-6.3-astra',[1,100,30,20,0]),b=cost('unknown',[2,60,30,20,0]);
+ const first={tally:{n:200},models:[['a',a],['unknown',b]]};
+ const second={tally:{n:120},models:[['a',a]]};
+ const full=ledgerView.byModel([first,second]);
+ assert.deepEqual(full.map(r=>r.n),[240,80]);
+ assert.equal(full[0].requests,2);assert.equal(full[0].i+full[0].c+full[0].o,240);
+ assert.equal(full[0].usd,2*a.usd);assert.equal(full[1].unknown,80);
+ const filtered=ledgerView.byModel([first,second],'unknown');
+ assert.equal(filtered.length,1);assert.equal(filtered[0].share,.25);
+ assert.equal(filtered[0].periods[0],first);
+ assert.deepEqual(ledgerView.byModel([{tally:{n:0},models:[]}]),[]);
+});
+test('Unknown estimates follow real zeroes in either sort order and never mutate the ledger',()=>{
+ const values=[null,30,undefined,0,1].map(n=>({n}));
+ const sorted=d=>ledgerView.order(values,r=>r.n,d).map(r=>r.n);
+ assert.deepEqual(sorted('asc'),[0,1,30,null,undefined]);
+ assert.deepEqual(sorted('desc'),[30,1,0,null,undefined]);
+ assert.deepEqual(values.map(x=>x.n),[null,30,undefined,0,1]);
+});
+test('CSV transport preserves Unicode, negative changes, blanks and literal spreadsheet-like text',()=>{
+ const csv=ledgerView.csv([['模型名称','本机Token'],['"模型"',12],[' =SUM(A1)',-4.5],['@label',null]]);
+ assert.equal(csv,'\ufeff"模型名称","本机Token"\r\n"""模型""","12"\r\n"\' =SUM(A1)","-4.5"\r\n"\'@label",""');
+});
+test('Desktop and web chart code uses CSSOM instead of CSP-blocked style attributes',()=>{
+ const {html,js}=require('./template.cjs').desktop();
+ for(const src of [html,js]){
+   assert.doesNotMatch(src,/\bstyle\s*=\s*["']|\.setAttribute\(\s*["']style["']|\.style\.cssText\s*=/);
+   assert.doesNotMatch(src,/\bon(?:click|keydown|change)\s*=\s*["']/i);
+ }
+});
 const {newer,verifyManifest,verifyFile,allowed,download,channelFor,filename}=require('./updates.cjs');
 const win=channelFor('win32','x64');
 test('Update channels isolate OS and CPU',()=>{

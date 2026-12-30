@@ -41,9 +41,9 @@ const modelCompareUI=(()=>{
    try{saved=localStorage.getItem('model.v1.'+owner)||saved}catch{}
    const best=names.find(m=>modelMath.entries(list(),m).filter(i=>i.points).length>=2);
    choose(names.includes(saved)?saved:best||names[0]||'');
-   panel.innerHTML=`<div class="modalhead between"><div class="flex"><h2 id="compareHeading">同模型对比</h2><small>按有效百分点加权</small></div><button id="cmpClose" class="close" aria-label="关闭对比">×</button></div>
+   panel.innerHTML=`<div class="modalhead between"><div class="flex"><h2 id="compareHeading">同模型对比</h2><small>按有效百分点加权</small></div><button id="cmpClose" class="close iconbtn" aria-label="关闭对比">${icon('close')}</button></div>
    <div class="cmpTop between"><div class="flex"><label for="cmpModel">模型</label><select id="cmpModel">${names.map(n=>'<option value="'+n+'">'+n+'</option>').join('')}</select></div>
-   <div class="toolbar"><button class="btn" id="cmpReset">恢复推荐</button><button class="btn" id="cmpSwap">⇄ 交换两组</button><button class="btn primary" id="cmpExport">${icon('download')}导出对比</button></div></div>
+   <div class="toolbar"><button class="btn" id="cmpReset">恢复推荐</button><button class="btn" id="cmpSwap">${icon('swap')}交换两组</button><button class="btn primary" id="cmpExport">${icon('download')}导出对比</button></div></div>
    <div class="cmpBody"><section class="chooser"><div class="between"><h3>选择重置周期</h3><button id="cmpClear" class="link">清空</button></div>
    <p class="hint">每组可多选。同一周期只能归入一组。</p>
    <div class="cmpHead"><span>重置时间 · 套餐</span><span>基准</span><span>对照</span></div>
@@ -118,16 +118,7 @@ const modelCompareUI=(()=>{
      };
      append(chosen,true);for(const x of chosen)append([x],false);
    }
-   const quote=x=>{
-     const v=String(x);
-     const escape=/^[=+@-]/.test(v)&&!/^-[0-9]+(?:\.[0-9]+)?$/.test(v);
-     return '"'+(escape?"'":'')+v.replaceAll('"','""')+'"';
-   };
-   const csv='\ufeff'+lines.map(row=>row.map(quote).join(',')).join('\r\n');
-   if(window.quotaDesktop){await window.quotaDesktop.save(csv);return}
-   const link=document.createElement('a');
-   link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-   link.download='Codex-同模型对比-'+model+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+   return saveCsv(lines,'同模型对比-'+model);
  }
  trigger.onclick=launch;
  panel.onclick=e=>{if(e.target===panel)panel.close()};

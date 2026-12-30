@@ -1,8 +1,23 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const read=name=>fs.readFileSync(path.join(__dirname,name),'utf8').replaceAll('\r\n','\n');
-module.exports=()=>read('index.html')
- .replace('/*PROJECT_CSS*/',()=>read('project.css'))
- .replace('/*PROJECT_JS*/',()=>read('project-math.cjs')+'\n'+read('project-ui.js'))
- .replace('/*COMPARISON_STYLE*/',()=>read('comparison.css'))
- .replace('/*COMPARISON_JS*/',()=>read('comparison.cjs')+'\n'+read('comparison-ui.js'));
+function build(desktop=false){
+ const styles=['dashboard.css','charts.css','tables.css','project.css','comparison.css','calendar.css'];
+ const scripts=['ledger-view.cjs','dashboard.js','charts.js','tables.js','comparison.cjs','comparison-ui.js','project-math.cjs','project-ui.js','calendar.js'];
+ if(desktop){
+   styles.push('signals.css');
+   scripts.push('desktop-controls.js','signals-ui.js');
+ }
+ const runtime=desktop
+   ? 'const readState=force=>window.quotaDesktop.read(force,data?.meta.updated);'
+   : read('web-reader.js');
+ const js=["'use strict';",runtime,...scripts.map(read),'initDashboard();'].join('\n');
+ const scriptTag=desktop?'<script src="./bridge.js"></script><script src="./renderer.js"></script>':'<script>\n'+js+'\n</script>';
+ const html=read('index.html')
+   .replace('/*STYLES*/',()=>styles.map(read).join('\n'))
+   .replace('<script>/*SCRIPTS*/</script>',()=>scriptTag);
+ if(html.includes('/*STYLES*/')||html.includes('/*SCRIPTS*/')||!html.includes(scriptTag))throw Error('Invalid dashboard template');
+ return {html,js};
+}
+module.exports=()=>build().html;
+module.exports.desktop=()=>build(true);

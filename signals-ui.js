@@ -1,7 +1,7 @@
 
 // Incoming text is third-party content. Only the main process can open verified post IDs.
-const sourceStrip=document.createElement('div');
-sourceStrip.id='tiboStrip';$('body').before(sourceStrip);
+const sourceStrip=$('tiboStrip');
+$('openSignals').hidden=false;$('openSignals').onclick=()=>openSignals();
 let publicFeed={status:'loading',events:[]},signalSelection='',fromCalendar=false,newsFilter='all',syncing=false;
 const signalLabel={planned:'临时预告',completed:'公开完成消息',hint:'可能重置',note:'观察记录',credit:'重置卡',cancelled:'已撤回',delayed:'延期',expired:'已过期'};
 const syncLabel={loading:'正在同步',offline:'接口暂不可用',disabled:'未启用',stale:'快照已过期',ok:'同步正常'};
@@ -46,7 +46,7 @@ function explanation(e){
 }
 function signalCalendar(){
  const items=publicFeed.events.filter(e=>e.stage!=='note'||/reset|pressed/i.test(e.quote));
- return Object.groupBy(items,e=>isoDay(e.target||e.t));
+ return byDay(items,e=>isoDay(e.target||e.t));
 }
 function noticeDots(notices){
  return '<span class="newsdots">'+[...new Set(notices.map(color))].map(k=>'<i class="'+k+'"></i>').join('')+'</span>';
@@ -63,14 +63,17 @@ function countdown(){
 function ticker(){
  const a=upcoming(),quote=statement(),off=publicFeed.status==='disabled';
  const summary=off?'可选接入第三方公开消息':a?scheduleText(a)+'（北京时间） · '+countdown():quote?safeText(quote.text):publicFeed.status==='ok'?'暂无明确的临时重置时间':syncLabel[publicFeed.status]+' · 暂停预告';
- sourceStrip.innerHTML='<button id="openSignals" class="signalStrip '+(a||quote?'upcoming':'')+'"><span class="signalLogo"><svg viewBox="0 0 24 24" class="ico" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="2"/><path d="M8 7a6 6 0 0 0 0 10M16 7a6 6 0 0 1 0 10M5 4a10 10 0 0 0 0 16M19 4a10 10 0 0 1 0 16"/></svg>Tibo.watch</span><span class="signalSummary">'+summary+'</span><small>'+(off?'了解并启用':publicFeed.snapshot?'快照 '+dt(publicFeed.snapshot):'第三方消息')+'</small>'+icon('arrow')+'</button>';
- $('openSignals').onclick=()=>openSignals();
+ $('openSignals').title='公开消息 · '+summary;
+ $('openSignals').classList.toggle('hasUpdate',!!(a||quote));
+ sourceStrip.hidden=!(a||quote);
+ sourceStrip.innerHTML=sourceStrip.hidden?'':'<button class="signalStrip" id="readNotice">'+icon('radio')+'公开预告<span class="signalSummary">'+summary+'</span><small>第三方消息</small>'+icon('arrow')+'</button>';
+ if($('readNotice'))$('readNotice').onclick=()=>openSignals();
 }
 function openSignals(id='',back=false){
  fromCalendar=back;calendarOpen=false;
  signalSelection=id||upcoming()?.id||statement()?.id||'';
  newsFilter='all';
- modal('Tibo 重置消息','');showNews();
+ modal('公开消息','','news');showNews();
 }
 function showNews(){
  const a=upcoming(),quote=statement(),off=publicFeed.status==='disabled';

@@ -533,6 +533,10 @@ fn write_csv(a: &AppHandle, csv: &str) -> bool {
         "同模型对比"
     } else if csv.starts_with("\u{feff}\"推算重置时间\"") {
         "额度记录"
+    } else if csv.starts_with("\u{feff}\"模型名称\",\"本机Token\"") {
+        "模型明细"
+    } else if csv.starts_with("\u{feff}\"用量构成\",\"套餐\"") {
+        "用量构成"
     } else {
         return false;
     };
@@ -776,12 +780,18 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 fn main() {
-    let builder =
-        tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, _| {
+    // The isolated smoke test has its own fixtures and WebView profile. Never
+    // forward its CLI invocation to a user's already-running desktop instance.
+    let builder = tauri::Builder::default();
+    let builder = if std::env::args().any(|x| x == "--self-test") {
+        builder
+    } else {
+        builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
             if app.try_state::<State>().is_some() && !args.iter().any(|x| x == "--autostart") {
                 expand(app, "show");
             }
-        }));
+        }))
+    };
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(
         tauri_plugin_autostart::Builder::new()
