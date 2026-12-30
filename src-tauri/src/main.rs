@@ -399,7 +399,11 @@ fn expand(app: &AppHandle, cmd: &str) {
                 .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
         #[cfg(windows)]
         {
-            builder = builder.data_directory(state.dir.join("WebView2"));
+            builder = builder
+                .decorations(false)
+                .shadow(true)
+                .initialization_script("window.__quotaTitlebar = true;")
+                .data_directory(state.dir.join("WebView2"));
         }
         let result = builder.build();
         if let Ok(w) = result {
@@ -619,17 +623,40 @@ async fn ui(window: tauri::WebviewWindow, op: String, args: Vec<Value>) -> Resul
   }
   "test" if a.state::<State>().smoke=>{
     #[cfg(windows)]
+    if window.is_decorated().unwrap_or(true) || !window.is_resizable().unwrap_or(false) {
+      log_test(&a, "FAIL dashboard titlebar or resizing");
+      a.exit(2);
+      return Ok(Value::Null);
+    }
+    #[cfg(windows)]
     if !widget::is_borderless(&a) {
       log_test(&a, "FAIL native frame on floating strip");
       a.exit(2);
       return Ok(Value::Null);
     }
     log_test(&a,&name);
+    #[cfg(windows)]
+    if name=="MINIMIZE" {
+      return tauri::async_runtime::spawn_blocking(move || {
+        for _ in 0..60 {
+          if !window.is_visible().unwrap_or(true) && a.get_window("bar").is_some_and(|b| b.is_visible().unwrap_or(false)) {
+            log_test(&a,"minimize returned to floating strip");
+            expand(&a,"show");
+            return Ok(Value::Null);
+          }
+          thread::sleep(Duration::from_millis(50));
+        }
+        Err("minimize did not show the strip".to_string())
+      }).await.map_err(|e| e.to_string())?;
+    }
     if name=="REOPEN"{
+    // On Windows the test clicks the actual caption close button.
+    #[cfg(not(windows))]
     fold(&a,false);
     thread::spawn(move||{
       thread::sleep(Duration::from_secs(12));
       if a.get_webview_window("main").is_some(){log_test(&a,"FAIL window retained");a.exit(2);return}
+      if !a.get_window("bar").is_some_and(|b| b.is_visible().unwrap_or(false)){log_test(&a,"FAIL no strip after close");a.exit(2);return}
       log_test(&a,"dashboard released");expand(&a,"show");
     });
    }else if name=="PASS"{a.exit(0)}else if name.starts_with("FAIL"){a.exit(2)}}

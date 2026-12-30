@@ -11,7 +11,12 @@
    try{if(!localStorage.getItem(name))localStorage.setItem(name,v)}catch{}
  }
  delete window.__quotaMigration;
+ const win=window.__quotaTitlebar&&window.__TAURI__.window.getCurrentWindow();
  window.quotaDesktop=Object.freeze({
+   titlebar:win?Object.freeze({
+     minimize:()=>win.minimize(),toggle:()=>win.toggleMaximize(),
+     maximized:()=>win.isMaximized(),close:()=>win.close()
+   }):null,
    signals:(op,id)=>invoke('signals',op,id),onSignals:h=>handlers.signals=h,
    options:(name,val)=>invoke('opts',name,val),changed:h=>handlers.info=h,
    fold:()=>invoke('fold'),select:(...args)=>invoke('select',...args),
@@ -45,6 +50,29 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
    }
    await document.fonts.ready;
    await log('viewport '+innerWidth+'x'+innerHeight+' DPR '+devicePixelRatio+' · first ledger and chart '+Math.round(performance.now())+'ms');
+   if(window.quotaDesktop.titlebar){
+     const header=document.querySelector('header.top'),buttons=[...header.querySelectorAll('#windowControls button')];
+     expect(buttons.map(b=>b.id).join(',')==='winMinimize,winMaximize,winClose','titlebar button order');
+     expect(header.offsetHeight===document.querySelector('.brand').offsetHeight,'one aligned titlebar');
+     const [min,max,close]=buttons.map(b=>b.getBoundingClientRect());
+     const settings=document.getElementById('filterSettings').getBoundingClientRect();
+     expect(min.left>settings.right&&min.top===max.top&&min.top===close.top&&close.right<=innerWidth,'caption buttons fit');
+     click('filterSettings');
+     const panel=document.getElementById('filterPanel').getBoundingClientRect();
+     expect(Math.abs(panel.right-settings.right)<2&&panel.top>=settings.bottom&&panel.top-settings.bottom<14,'filters anchored under settings');
+     click('closeFilters');
+     const toggle=buttons[1];
+     click('winMaximize');await wait(()=>toggle.title==='还原');
+     expect(await window.quotaDesktop.titlebar.maximized(),'native maximize');
+     click('winMaximize');await wait(()=>toggle.title==='最大化');
+     expect(!await window.quotaDesktop.titlebar.maximized(),'native restore');
+     const doubleClick=el=>el.dispatchEvent(new MouseEvent('mousedown',{button:0,detail:2,bubbles:true}));
+     doubleClick(document.getElementById('pageTitle'));await wait(()=>toggle.title==='还原');
+     doubleClick(header);await wait(()=>toggle.title==='最大化');
+     await log('integrated titlebar: native maximize, restore, double-click and filter alignment');
+     const minimized=log('MINIMIZE');
+     click('winMinimize');await minimized;
+   }
    expect(document.documentElement.scrollWidth<=document.documentElement.clientWidth+1,'no page overflow');
    expect(document.querySelectorAll('.metric').length===4,'four metrics');
    const reset=document.getElementById('resetTime');
@@ -152,5 +180,6 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
    await document.getElementById('export').onclick();
    await log('project export');const time=data.meta.updated;click('reload');await wait(()=>data.meta.updated>time);
    localStorage.setItem('smoke-reopen','1');await log('REOPEN');
+   if(window.quotaDesktop.titlebar)click('winClose');
  }catch(e){await log('FAIL '+String(e).slice(0,140))}
 });

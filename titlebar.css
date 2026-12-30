@@ -1,0 +1,28 @@
+/* Keep the same header height and align the controls with the existing toolbar. */
+.brand[data-tauri-drag-region],.top.integrated{user-select:none}
+.top.integrated{padding-right:10px;gap:14px}
+.integrated .actions{margin-left:auto;position:relative;flex-wrap:nowrap}
+.integrated #filterPanel{position:absolute;right:0;top:calc(100% + 7px);user-select:text}
+#windowControls{display:flex;align-items:center;flex:none;gap:1px}
+#windowControls::before{content:"";width:1px;height:20px;margin-right:8px;background:var(--line)}
+#windowControls button{width:34px;height:32px;cursor:default}
+#windowControls .ico{width:18px;height:18px}
+#windowControls button:hover{background:var(--header);color:var(--ink)}
+#windowControls button:active{background:var(--selected)}
+#windowControls #winClose:hover{background:#c42b1c;color:white}
+#windowControls #winClose:active{background:#ad2117}
+@media(max-width:930px){
+ .top.integrated{padding-right:7px;gap:9px}
+ #windowControls::before{margin-right:5px}
+ #windowControls button{width:32px}
+}
+@media(max-width:700px){
+ .integrated #status{display:none}
+ .integrated .actions{gap:2px}
+ .integrated .syncControls{margin-left:2px}
+}
+@media(max-width:560px){
+ .integrated .actions{order:1;width:100%}
+ .integrated #status{display:inline}
+ .integrated #filterPanel{max-width:100%}
+}

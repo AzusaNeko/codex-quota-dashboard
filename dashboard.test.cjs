@@ -26,6 +26,21 @@ test('Web, snapshot and desktop templates have explicit independent data readers
    assert.doesNotMatch(html,/\/\*(?:STYLES|SCRIPTS)\*\//);
  }
 });
+test('Only the local Windows dashboard receives caption controls and narrow window permissions',()=>{
+ const template=require('./template.cjs'),web=template(),desktop=template.desktop();
+ assert.doesNotMatch(web,/windowControls|winMinimize|winMaximize|winClose|tauriDragRegion/);
+ assert.match(desktop.html,/#windowControls/);
+ const cap=require('./src-tauri/capabilities/titlebar.json');
+ assert.deepEqual(cap.platforms,['windows']);
+ assert.deepEqual(cap.windows,['main']);
+ assert.equal(cap.remote,undefined);
+ assert.deepEqual([...cap.permissions].sort(),['close','internal-toggle-maximize','is-maximized','minimize','start-dragging','toggle-maximize'].map(key=>'core:window:allow-'+key));
+ const source=fs.readFileSync(path.join(__dirname,'bridge.js'),'utf8');
+ const {runInNewContext}=require('node:vm');
+ const win={addEventListener(){}};
+ runInNewContext(source,{window:win,document:{addEventListener(){}},location:{pathname:'/index.html'}});
+ assert.equal(win.quotaDesktop.titlebar,null);
+});
 test('The dashboard and standalone snapshot embed the Swift logo and favicon without external files',()=>{
  const template=require('./template.cjs');
  for(const html of [template(),template.desktop().html]){
