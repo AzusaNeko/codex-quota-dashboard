@@ -1,5 +1,7 @@
 #projectTools{flex:1 1 auto;gap:10px 18px}
-.control.pSelector{margin-right:auto}
+.pPickers{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-right:auto;min-width:0}
+.pPickers:has(#projectSelector[hidden]){display:none}
+#projectOrder{max-width:158px}
 .pSelector select{max-width:288px;min-width:154px}
 .pCheck{cursor:pointer;display:inline-flex;align-items:center;gap:7px;font-size:13px;white-space:nowrap;color:var(--text)}
 .pCard{min-width:0;position:relative;padding:17px var(--inner);display:flex;flex-direction:column;align-items:flex-start;gap:3px}
@@ -35,8 +37,16 @@
 .pLegend span{display:flex;align-items:center;gap:4px}
 .pLegend i{display:inline-block;width:12px;height:12px;border-radius:3px}
 #pFocus{align-self:stretch;min-width:0;border-left:1px solid var(--line);padding:5px 0 0 var(--inner)}
+.pFocusTop{gap:5px;flex-wrap:wrap}
 #pFocus>.between strong{font-size:13px}
-.pDaily{font-size:25px;font-weight:600;line-height:1.4;margin:6px 0 12px;letter-spacing:-.5px}
+.pFocusTop .segments{padding:2px}
+.pFocusTop .segments button{padding:3px 7px;line-height:1.4}
+.pDailyParts{font-size:12px;color:var(--text);display:grid;gap:2px;margin-bottom:9px}
+.pDailyParts b{font-weight:500;color:var(--ink)}
+.pExact .pDaily{font-size:clamp(18px,1.6vw,23px);overflow-wrap:anywhere}
+.pDailyRank{display:block;margin:0 0 8px}
+.pExact .pRank{grid-template-columns:11px auto minmax(8px,1fr) auto;gap:6px}
+.pDaily{font-size:25px;font-weight:600;line-height:1.4;margin:5px 0 0;letter-spacing:-.5px}
 .pDaily em,.pDaily span{font-size:13px;letter-spacing:0;font-weight:400;font-style:normal}
 .pDaily em{color:var(--muted)}
 .pDaily .pCost{font-size:14px}
@@ -74,7 +84,9 @@
 #pRowsWrap{max-height:560px}
 .pFoot{margin-top:calc(10px - var(--gap))}
 @media(max-width:1200px){
- .pHeatBody{grid-template-columns:minmax(0,1fr) 210px}
+ .pHeatBody{grid-template-columns:minmax(0,1fr) 221px}
+ #projectTools{gap:8px 11px}
+ .pPickers{gap:6px}
  .pGrid{--heat-gap:3px}
  .pDrill{max-width:180px}
  .pSelector select{max-width:226px}
@@ -82,13 +94,21 @@
 }
 @media(max-width:980px){
  #projectTools{gap:8px}.pCheck{font-size:12px;gap:5px}
- .pSelector select{max-width:176px;min-width:140px}
+ .pSelector select{max-width:169px;min-width:130px}
+ #projectOrder{max-width:143px}
+ .pFocusTop .segments button{padding:3px 6px}
+ .pCheck{font-size:12px}
  .pWeekNote{padding:8px 0;gap:4px}
  .pGrid{--day-size:16px}
  .pModels td,.pModels th{padding-inline:8px}
  .pHeat{padding-block:12px}
  .pDaily{font-size:21px}.pRank{gap:6px}
  .pTable input{width:130px}
+}
+@media(max-width:840px){
+ #projectTools{flex-basis:100%}
+ #filters:has(#projectTools:not([hidden])) #projectTools{display:contents}
+ .pPickers{margin-right:0;max-width:100%}
 }
 @media(max-width:770px){
  #projectTools{flex-wrap:wrap}

@@ -25,12 +25,49 @@ struct Drag {
 }
 #[derive(Default)]
 struct Display {
+    dark: bool,
     payload: Value,
     flash: Option<Instant>,
     down: Option<Drag>,
     click: Option<(Instant, i32, i32)>,
 }
 thread_local! { static VIEW:RefCell<Display>=RefCell::new(Display::default()); }
+// Keep a native strip and read the user's app theme only at startup and
+// Windows theme changes. A timer or another WebView is unnecessary.
+fn dark_apps() -> bool {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        .and_then(|k| k.get_value::<u32, _>("AppsUseLightTheme"))
+        .is_ok_and(|value| value == 0)
+}
+
+struct Palette {
+    surface: u32,
+    control: u32,
+    rule: u32,
+    label: u32,
+    ink: u32,
+    accent: u32,
+    warning: u32,
+    alert: u32,
+}
+fn palette(dark: bool) -> Palette {
+    if dark {
+        Palette {
+            surface: 0x202124, control: 0x2b2c30, rule: 0x424349,
+            label: 0xc0c1c9, ink: 0xf5f5f6, accent: 0x60d7e9,
+            warning: 0xfbbf62, alert: 0x513617,
+        }
+    } else {
+        Palette {
+            surface: 0xffffff, control: 0xf6f6f8, rule: 0xdcdde2,
+            label: 0x52525b, ink: 0x18181b, accent: 0x0e7490,
+            warning: 0xa35908, alert: 0xffedcf,
+        }
+    }
+}
+
 fn rgb(n: u32) -> u32 {
     (n >> 16) | (n & 0xff00) | ((n & 255) << 16)
 }
@@ -102,6 +139,7 @@ pub fn is_borderless(app: &AppHandle) -> bool {
 
 pub fn install(app: &AppHandle, bar: &tauri::Window) -> std::io::Result<()> {
     let _ = APP.set(app.clone());
+    VIEW.with(|c| c.borrow_mut().dark = dark_apps());
     let h = bar.hwnd().map_err(std::io::Error::other)?.0;
     // Window subclass and GDI operations are confined to the window's owner thread.
     unsafe {
@@ -205,7 +243,7 @@ unsafe fn stroke(dc: HDC, points: &[(i32, i32)]) {
         LineTo(dc, x, y);
     }
 }
-unsafe fn icon(dc: HDC, n: usize, x: i32, y: i32, s: f64) {
+unsafe fn icon(dc: HDC, n: usize, x: i32, y: i32, s: f64, color: u32) {
     let p = |i: i32| (s * i as f64).round() as i32;
     let draw = |pts: &[(i32, i32)]| {
         stroke(
@@ -218,7 +256,7 @@ unsafe fn icon(dc: HDC, n: usize, x: i32, y: i32, s: f64) {
     let pen = CreatePen(
         PS_SOLID,
         p(2).max(1),
-        rgb(if n == 0 { 0x62f1d2 } else { 0xc6d6eb }),
+        rgb(color),
     );
     let old = SelectObject(dc, pen);
     let brush = SelectObject(dc, GetStockObject(HOLLOW_BRUSH));
@@ -281,12 +319,13 @@ unsafe fn paint(hwnd: HWND, dc: HDC) {
     if !(10..=8192).contains(&w) || !(10..=512).contains(&h) {
         return;
     }
-    let (v, flash) = VIEW.with(|cell| {
+    let (v, flash, colors) = VIEW.with(|cell| {
         let d = cell.borrow();
         (
             d.payload.clone(),
             d.flash
                 .is_some_and(|t| t.elapsed().as_millis() % 1200 < 600),
+            palette(d.dark),
         )
     });
     let feed = v["cells"].as_array().is_some_and(|x| x.len() > 5);
@@ -295,7 +334,7 @@ unsafe fn paint(hwnd: HWND, dc: HDC) {
     let mem = CreateCompatibleDC(dc);
     let bmp = CreateCompatibleBitmap(dc, w, h);
     let old = SelectObject(mem, bmp);
-    fill(mem, r, 0x26374b);
+    fill(mem, r, colors.surface);
     SetBkMode(mem, TRANSPARENT as i32);
     let font = |size: i32, weight: u32| {
         CreateFontW(
@@ -315,37 +354,37 @@ unsafe fn paint(hwnd: HWND, dc: HDC) {
             wide("Microsoft YaHei UI").as_ptr(),
         )
     };
-    let small = font(12, FW_NORMAL);
+    let small = font(if compact { 11 } else { 12 }, FW_NORMAL);
     let large = font(if compact { 14 } else { 15 }, FW_SEMIBOLD);
     let before = SelectObject(mem, small);
     for (n, bounds) in edges.windows(2).enumerate() {
         let (l, right) = (bounds[0], bounds[1]);
         let glyph = n != 5 && !compact && right - l >= p(115);
-        if n == 0 && flash {
-            fill(mem, rect(l, 0, right, h), 0x914911);
-        }
-        if n == 5 && v["signal"]["active"].is_object() {
-            fill(mem, rect(l, 0, right, h), 0x775123);
+        let notice = n == 5 && v["signal"]["active"].is_object();
+        let warning = n == 0 && v["warn"] == true;
+        let edge = if warning { colors.warning } else { colors.accent };
+        if n == 0 && flash || notice {
+            fill(mem, rect(l, 0, right, h), colors.alert);
         }
         if glyph {
-            icon(mem, n, l + p(10), h / 2 - p(12), s);
+            let glyph_color = if n == 0 { edge } else { colors.label };
+            icon(mem, n, l + p(10), h / 2 - p(10), s * 0.83, glyph_color);
         }
-        let left = l + if glyph { p(42) } else { p(9) };
+        let left = l + if glyph { p(37) } else { p(9) };
         for j in 0..2 {
             let val =
                 v["cells"][n][j]
                     .as_str()
                     .unwrap_or(if j == 0 { "Codex" } else { "正在读取" });
-            let color = if n == 5
-                || (j == 1
-                    && (n == 0 && v["warn"] == true
-                        || n == 2 && v["r"]["span"].as_u64().unwrap_or(0) < 5))
-            {
-                0xffd68d
-            } else if j == 0 {
-                0xd4e0ee
+            let low_sample = n == 2 && v["r"]["span"].as_u64().is_some_and(|n| n < 5);
+            let color = if j == 0 {
+                colors.label
+            } else if warning || low_sample || notice {
+                colors.warning
+            } else if n == 0 {
+                colors.accent
             } else {
-                0xffffff
+                colors.ink
             };
             let mut area = if j == 0 {
                 rect(left, p(4), right - p(3), h / 2 - 1)
@@ -362,22 +401,28 @@ unsafe fn paint(hwnd: HWND, dc: HDC) {
                 DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS,
             );
         }
-        fill(mem, rect(right - 1, 0, right, h), 0x55657a);
+        fill(mem, rect(right - 1, p(10), right, h - p(10)), colors.rule);
+        if n == 0 {
+            if let Some(pc) = v["r"]["pc"].as_f64() {
+                let stop = ((right - 2) as f64 * (1. - pc / 100.).clamp(0., 1.)).round() as i32;
+                fill(mem, rect(1, h - p(3), right, h - 1), colors.rule);
+                if stop > 0 {
+                    fill(mem, rect(1, h - p(3), 1 + stop, h - 1), edge);
+                }
+            }
+        }
     }
     let x = *edges.last().unwrap();
-    fill(mem, rect(x, 0, w, h), 0x203148);
-    let pen = CreatePen(PS_SOLID, p(2).max(1), rgb(0xeff6ff));
+    fill(mem, rect(x, 0, w, h), colors.control);
+    fill(mem, rect(x, 0, x + 1, h), colors.rule);
+    fill(mem, rect(x + p(6), h / 2, w - p(6), h / 2 + 1), colors.rule);
+    let pen = CreatePen(PS_SOLID, p(2).max(1), rgb(colors.label));
     let oldpen = SelectObject(mem, pen);
     for j in 0..2 {
         let y = j * h / 2;
         let cx = (w + x) / 2;
         let cy = y + h / 4;
-        let d = p(6);
-        fill(
-            mem,
-            rect(x + p(4), y + p(2), w - p(4), y + h / 2 - p(2)),
-            0x3a5067,
-        );
+        let d = p(5);
         if j == 0 {
             stroke(mem, &[(cx - d, cy), (cx + d, cy)])
         } else {
@@ -391,6 +436,9 @@ unsafe fn paint(hwnd: HWND, dc: HDC) {
     SelectObject(mem, before);
     DeleteObject(small);
     DeleteObject(large);
+    let border = CreateSolidBrush(rgb(colors.rule));
+    FrameRect(mem, &r, border);
+    DeleteObject(border);
     BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
     SelectObject(mem, old);
     DeleteObject(bmp);
@@ -437,6 +485,11 @@ unsafe extern "system" fn proc(
         }
         WM_SETTINGCHANGE if wp == SPI_SETWORKAREA as usize => {
             SetTimer(h, 51, 150, None);
+        }
+        WM_THEMECHANGED | WM_SETTINGCHANGE => {
+            let dark = dark_apps();
+            VIEW.with(|cell| cell.borrow_mut().dark = dark);
+            InvalidateRect(h, null(), 0);
         }
         WM_TIMER if wp == 51 => {
             KillTimer(h, 51);
@@ -593,6 +646,27 @@ unsafe extern "system" fn proc(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn palette_and_hit_regions_cover_both_strip_sizes_and_themes() {
+        for dark in [false, true] {
+            let p = palette(dark);
+            assert_ne!(p.surface, p.ink);
+            assert_ne!(p.surface, p.accent);
+            assert_ne!(p.surface, p.warning);
+        }
+        for (w, h, feed, compact) in [(904, 54, true, false), (761, 54, false, false),
+                                       (659, 45, true, true), (541, 45, false, true)] {
+            for dpi in [1., 1.25, 1.5, 2.] {
+                let width = (w as f64 * dpi).round() as i32;
+                let (edges, scale, small) = units(width, (h as f64 * dpi).round() as i32, feed);
+                assert_eq!(small, compact);
+                assert_eq!(edges.len(), if feed { 7 } else { 6 });
+                assert!(edges.windows(2).all(|pair| pair[1] > pair[0]));
+                assert_eq!(width - edges.last().unwrap(), (scale * 39.).round() as i32);
+            }
+        }
+    }
 
     #[test]
     fn native_title_and_controls_cannot_return_on_a_style_rewrite() {

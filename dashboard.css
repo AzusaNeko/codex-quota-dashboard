@@ -160,6 +160,10 @@ main{min-width:0;padding:0 var(--pad) 12px}
  :root{--pad:20px;--inner:18px;--gap:18px;--ctrl:32px;--head:58px;--row:40px}
  .filterbar{padding:14px 0}
 }
+@media(max-width:1190px){
+ .actions .topTool{padding:0;width:var(--ctrl)}
+ .actions .topTool span{display:none}
+}
 @media(max-width:1180px){
  :root{--rail:196px;--inner:16px}
  .sidebar{padding-inline:10px}.brand{gap:6px;font-size:14px}
@@ -187,6 +191,7 @@ main{min-width:0;padding:0 var(--pad) 12px}
  .filterbar .control select{width:100%;max-width:100%}
  .top{gap:6px}.heading{gap:2px}
 }
+@media(max-width:625px){.actions .sync{display:none}}
 @media(max-width:560px){
  .compactRail,.floatRail{--rail:46px}.compactRail .sidebar{padding-inline:5px}
  .compactRail .navlist button{height:34px}

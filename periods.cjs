@@ -131,7 +131,8 @@ function reconcile(rows){
  return mapping;
 }
 function groupRows(rows,meta,mapping,projectUsage){
- const seen=new Set(),known=new Map(),pending=new Map();let duplicates=0,unplaced=0;
+ const seen=new Set(),known=new Map(),pending=new Map();let duplicates=0,unplaced=0,retractedForecasts=0;
+ const lastFixed=new Map();
  // While a fresh allowance is unused, successive official 0% polls can each
  // advertise exactly seven days from the poll. Keep all raw points for the
  // curve but wait for the first fixed boundary before grouping the run.
@@ -151,7 +152,17 @@ function groupRows(rows,meta,mapping,projectUsage){
    const run=pending.get(ac);
    if(!run)return;
    pending.delete(ac);
-   const last=run.at(-1);
+   const last=run.at(-1),first=run[0],prior=lastFixed.get(ac);
+   // A just-polled "seven days from now" 0% can alternate with a still-active
+   // fixed window. Only retract the tentative, token-free reads when the same
+   // positive window resumes on both sides of this short sequence. Never
+   // rewrite the ledger, count these reads as usage, or absorb a real reset.
+   if(next&&prior&&prior[5]>0&&next[5]>=prior[5]&&continuous(prior,first)&&continuous(last,next)&&
+      next[0]-prior[0]<=15*60000&&Math.abs(next[4]-prior[4])<=120&&
+      next[4]*1000>next[0]&&next[4]<first[4]-120){
+     retractedForecasts+=run.length;
+     return;
+   }
    if(last[4]-run[0][4]<30){for(const row of run)append(row);return}
    const joins=next&&continuous(last,next)&&next[4]>=last[4]-120&&next[4]*1000<=next[0]+week+120000;
    for(const row of run)append(row,joins?next[4]:last[4],true);
@@ -177,7 +188,7 @@ function groupRows(rows,meta,mapping,projectUsage){
      if(!pending.has(ac))pending.set(ac,[]);
      pending.get(ac).push(e);
    }else{
-     flush(ac,e);append(e);
+     flush(ac,e);append(e);lastFixed.set(ac,e);
    }
  }
  for(const ac of pending.keys())flush(ac);
@@ -210,16 +221,16 @@ function groupRows(rows,meta,mapping,projectUsage){
    }
  }
  accounts.sort((a,b)=>order(a,b,meta));
- return {accounts,duplicates,unplaced};
+ return {accounts,duplicates,unplaced,retractedForecasts};
 }
 function summarize({rows,meta,projectIndex}){
  const sorted=[...rows].sort((a,b)=>a[0]-b[0]);
  const moves=reconcile(sorted);
  const projectUsage=projectIndex?require('./projects.cjs').accumulator(projectIndex):null;
- const {accounts,duplicates,unplaced}=groupRows(sorted,meta,moves,projectUsage);
+ const {accounts,duplicates,unplaced,retractedForecasts}=groupRows(sorted,meta,moves,projectUsage);
  const projects=projectUsage?projectUsage.finish():null;
  // Send only alternate aggregate rows. Raw identifiers never enter the UI.
  const originalTeams=moves.size?groupRows(sorted,meta,new Map()).accounts.filter(a=>a[0].category==='team'):[];
- return {meta:{...meta,duplicates,unplaced},accounts,originalTeams,projects};
+ return {meta:{...meta,duplicates,unplaced,retractedForecasts},accounts,originalTeams,projects};
 }
 module.exports={summarize,period,cost};

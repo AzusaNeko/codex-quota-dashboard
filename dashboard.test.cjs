@@ -748,3 +748,50 @@ test('Completing a Windows release checks both DMGs before switching Mac channel
  }
  for(const fault of ['stale','corrupt','interrupted',null])simulate(fault);
 });
+
+test('Interleaved rolling 0% forecasts do not turn the same active window into extra resets',()=>{
+ const end=origin/1000+604800,old=end-86400;
+ const fixed=end+10*60;
+ const z=m=>official(m,0,end+60*m);
+ const local=(m,pc,reset,id)=>[origin+m*60000,'test','gpt-6.3-astra','pro',reset,pc,[id*120,100,50,20,0]];
+ const rows=[official(0,86,old),z(1),official(2,86,old),official(3,86,old),
+   z(4),local(4.1,86,old,1),official(5,86,old),official(6,86,old),
+   z(7),official(8,86,old),z(9),local(9.9,86,old,2),
+   local(10,0,fixed,3),official(12,0,fixed),official(24,1,fixed),official(35,4,fixed)];
+ const original=JSON.stringify(rows);
+ const v=summarize({rows,meta:{updated:origin+36*60000}});
+ assert.equal(v.accounts[0].length,2);
+ const [current,prior]=v.accounts[0];
+ assert.equal(current.start,origin+600000);assert.equal(current.pc,4);assert.equal(current.end,fixed*1000);
+ assert.equal(current.tally.n,120);assert.equal(prior.tally.n,240);assert.equal(prior.pc,86);
+ assert.equal(current.tally.requests+prior.tally.requests,3);
+ assert.equal(JSON.stringify(rows),original);
+});
+test('A tentative reset needs matching evidence on both sides to be dismissed',()=>{
+ const end=origin/1000+604800,prev=official(0,86,end-86400);
+ const zero=official(1,0,end+60),same=official(2,86,end-86400);
+ const count=rows=>summarize({rows,meta:{updated:origin+1200000}}).accounts.flat().length;
+ assert.equal(count([prev,zero,same]),1);
+ assert.equal(count([prev,zero]),2);
+ assert.equal(count([zero,same]),2);
+ assert.equal(count([prev,zero,official(18,86,same[4])]),2);
+ assert.equal(count([prev,zero,official(2,0,same[4])]),2);
+ assert.equal(count([prev,official(1,0,end-1800),same]),2);
+ const other=same.slice();other[3]='prolite';assert.equal(count([prev,zero,other]),2);
+ const paid=zero.slice();paid[2]='gpt-6.3-astra';paid[6]=[120,100,50,20,0];
+ assert.equal(count([prev,paid,same]),2);
+ assert.equal(count([prev,zero,official(3,1,end+60),same]),2);
+});
+test('Project picker ranks seven Beijing calendar days including today without reordering the source',()=>{
+ const projects=[
+   {key:'older',days:{'2026-12-23':900,'2026-12-24':1},last:'2026-12-24',total:901},
+   {key:'today',days:{'2026-12-30':7},last:'2026-12-30',total:7},
+   {key:'week',days:{'2026-12-24':9,'2026-12-31':50},last:'2026-12-24',total:9}
+ ];
+ const keys=mode=>projectMath.pickerOrder(projects,'2026-12-30',mode).map(p=>p.key);
+ assert.deepEqual(keys('7'),['week','today','older']);
+ assert.deepEqual(keys('30'),['older','week','today']);
+ assert.equal(keys('1')[0],'today');assert.equal(keys('last')[0],'today');
+ assert.deepEqual(keys('default'),['older','today','week']);
+ assert.deepEqual(projects.map(p=>p.key),keys('default'));
+});

@@ -29,6 +29,7 @@ bridge.update(({r,plan,fx,error,signal,cells})=>{
    $('signalLabel').textContent=cells[5][0];
    $('signalText').textContent=cells[5][1];
  }
+ $('plan').style.setProperty('--left',(r?Math.min(100,Math.max(0,100-r.pc)):0)+'%');
  if(!r){$('left').textContent=error?'读取失败':'暂无记录';return}
  const expired=r.end<=Date.now(),stale=Date.now()-r.last>3600000;
  const fmt=t=>new Date(t+28800000).toISOString().slice(5,16).replace('-','/').replace('T',' ');
@@ -48,7 +49,9 @@ bridge.update(({r,plan,fx,error,signal,cells})=>{
  strip.title=(r.pace?'消耗 '+r.pace.rate.toFixed(1)+' 点/时 · ':'')+'最后记录 '+fmt(r.last)+' · 拖动调整位置 · 双击打开看板 · 右键设置';
 });
 bridge.warning(({left})=>{
- strip.animate([{backgroundColor:'#92420e'},{backgroundColor:'#604023'},{backgroundColor:'#92420e'}],{duration:2200,iterations:4});
+ const style=getComputedStyle(strip);
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+   strip.animate([{backgroundColor:style.getPropertyValue('--alert')},{backgroundColor:style.getPropertyValue('--surface')}],{duration:1200,iterations:7});
  $('left').textContent='剩余 '+left+'%';
 });
 bridge.action('ready');

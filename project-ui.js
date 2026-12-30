@@ -76,21 +76,24 @@ const projectPage=(()=>{
    if(x.left<p.left+31||x.right>p.right-3)sc.scrollLeft+=x.left-p.left-p.width*.5;
  }
  const dateLabel=d=>d?d.slice(5).replace('-','/'):'—';
- const dateTitle=d=>d?d.replaceAll('-',' / '):'—';
  const dayValue=p=>p.days[day]||0;
  const storageKey='projectUsage.v1';
+ const orders=[['7','近 7 天用量'],['1','今日用量'],['30','近 30 天用量'],['last','最近活跃'],['default','项目原顺序']];
+ let projectOrder='7',fullNumbers=false;
  const fmt=v=>v?tok(v):'0';
  try{
    const state=JSON.parse(localStorage.getItem(storageKey));
    if(state&&typeof state.key==='string')key=state.key;
    if(state?.range==='year'||state?.range==='half'||/^\d{4}$/.test(state?.range||''))period=state.range;
+   if(orders.some(([id])=>id===state?.projectOrder))projectOrder=state.projectOrder;
+   fullNumbers=state?.fullNumbers===true;
    include=state?.include!==false;
    showCost=state?.showCost===true;
    reverse=state?.reverse===true;
    if(typeof state?.modelKey==='string')modelKey=state.modelKey;
  }catch{}
  function remember(){
-   try{localStorage.setItem(storageKey,JSON.stringify({key,range:period,include,showCost,reverse,modelKey}))}catch{}
+   try{localStorage.setItem(storageKey,JSON.stringify({key,range:period,include,showCost,reverse,modelKey,projectOrder,fullNumbers}))}catch{}
  }
  function switchTo(show,byModel=reverse){
    window.quotaDesktop?.tab(show);
@@ -101,10 +104,12 @@ const projectPage=(()=>{
    remember();syncHeading();render(true);window.scrollTo(0,0);
  }
  function frame(){
-   $('projectTools').innerHTML=`<label class="control pSelector" id="projectSelector" hidden></label>
+   $('projectTools').innerHTML=`<div class="pPickers"><label class="control pSelector" id="projectSelector" hidden></label>
+     <label class="control" id="projectOrderWrap" title="项目下拉框排序，按北京时间统计，包含今天" hidden>${icon('sort')}<select id="projectOrder" aria-label="项目列表排序">${orders.map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')}</select></label></div>
      <label class="pCheck"><input id="pGuesses" type="checkbox" title="排除时不统计仅按唯一同名目录匹配的旧工作树">含推断工作树</label>
      <label class="pCheck pPriceSwitch"><input id="pCostToggle" type="checkbox" role="switch">显示人民币估算</label>`;
    host.innerHTML='<div id="pContent"></div>';
+   $('projectOrder').onchange=e=>{projectOrder=e.target.value;remember();render()};
    $('pCostToggle').onchange=e=>{showCost=e.target.checked;remember();render()};
    $('pGuesses').onchange=e=>{include=e.target.checked;remember();render()};
  }
@@ -116,6 +121,8 @@ const projectPage=(()=>{
    const d=data?.projects;
    $('pGuesses').checked=include;$('pCostToggle').checked=showCost;
    $('projectSelector').hidden=!d?.items?.length;
+   $('projectOrderWrap').hidden=reverse||!d?.items?.length;
+   $('projectOrder').value=projectOrder;
    if(!d||d.status!=='ok'||!d.items.length){
      summary=null;$('export').disabled=true;
      const message=!data?'正在读取本机项目…':d?.status==='missing'?'未找到本地 Codex 项目索引。请确认已在这台电脑使用 Codex 桌面应用。':d?.status==='ok'?'还没有登记本机项目。':'项目索引暂时不可用，其他额度统计不受影响。请稍后刷新。';
@@ -150,7 +157,7 @@ const projectPage=(()=>{
    const wasSearching=document.activeElement===$('pQuery'),caret=$('pQuery')?.selectionStart;
    const option=(v,s)=>'<option value="'+esc(v)+'">'+esc(s)+'</option>';
    const card=(label,v,more,price)=>`<div class="pCard"><small>${label}</small><div class="big" title="${num(v)} Token">${tok(v,true)}</div>${priceLine(price)}<small>${more}</small></div>`;
-   $('projectSelector').innerHTML=icon(reverse?'layers':'folder')+`<select id="pSelect" aria-label="${reverse?'查看模型':'查看项目'}">${reverse?models.map(m=>option(m.model,modelName(m.model))).join(''):option('all','全部项目')+summary.list.map(x=>option(x.key,x.name)).join('')}</select>`;
+   $('projectSelector').innerHTML=icon(reverse?'layers':'folder')+`<select id="pSelect" aria-label="${reverse?'查看模型':'查看项目'}">${reverse?models.map(m=>option(m.model,modelName(m.model))).join(''):option('all','全部项目')+M.pickerOrder(summary.list,today,projectOrder).map(x=>option(x.key,x.name)).join('')}</select>`;
    const stats=reverse||key==='all'?activeCount+' / '+summary.list.length+' 个项目有用量':focus.count+' 个活跃日 · 最近 '+(focus.last||'暂无记录');
    $('pContent').innerHTML=`<section class="panel projectPanel">
    <div class="pSummary">
@@ -217,7 +224,7 @@ const projectPage=(()=>{
      html+='<div class="pWeek"><span class="pMonth">'+label+'</span>';
      for(const c of cells){
        if(!c.valid){html+='<i class="pBlank"></i>';continue}
-       const desc=c.date+' · '+num(c.value)+' Token'+(showCost?' · '+costLabel(focus.price.days[c.date]):'');
+       const desc=c.date+' · '+fmt(c.value)+' Token'+(showCost?' · '+costLabel(focus.price.days[c.date]):'');
        html+='<button type="button" class="pDay pLevel'+c.level+'" data-day="'+c.date+'" aria-label="'+desc+'" aria-pressed="'+(c.date===day)+'" tabindex="'+(c.date===day?0:-1)+'"></button>';
      }
      html+='</div>';
@@ -226,8 +233,8 @@ const projectPage=(()=>{
    const show=b=>{
      const tip=$('tip'),rect=b.getBoundingClientRect();
      tip.textContent=b.getAttribute('aria-label');tip.hidden=false;
-     const panel=grid.closest('.pHeat').getBoundingClientRect();
-     const left=Math.max(6,panel.left+6),right=Math.min(document.documentElement.clientWidth,panel.right)-6;
+     const panel=grid.closest('.pCells').getBoundingClientRect();
+     const left=Math.max(6,panel.left),right=Math.min(document.documentElement.clientWidth,panel.right)-5;
      const center=rect.left+rect.width/2;
      tip.style.left=Math.max(left,Math.min(center-tip.offsetWidth/2,right-tip.offsetWidth))+'px';
      const above=rect.top-tip.offsetHeight-7;
@@ -249,11 +256,32 @@ const projectPage=(()=>{
    const b=$('pGrid').querySelector('[data-day="'+day+'"]');if(b)b.tabIndex=0;
    const v=dayValue(focus),ranking=chart.keys.indexOf(day);
    const best=chart.keys.slice(0,3);
-   $('pFocus').innerHTML=`<div class="between"><strong>${dateTitle(day)}</strong><small>${ranking<0?'无记录':'区间第 '+(ranking+1)+' 位'}</small></div>
-   <div class="pDaily" title="${num(v)} Token">${tok(v,true)} <em>Token</em>${priceLine(focus.price.days[day])}</div><div class="pRankTitle">用量最高的日期</div>
-   ${best.map((d,i)=>`<button class="pRank" data-peak="${d}" title="${d} · ${num(focus.days[d])} Token"><span>${i+1}</span>${dateLabel(d)}<i><b data-bar-width="${focus.days[d]*100/focus.days[best[0]]}"></b></i><strong>${fmt(focus.days[d])}</strong></button>`).join('')||'<small>该区间暂无记录</small>'}`;
+   const daily=fullNumbers?num(v):tok(v,true);
+   const parts=fullNumbers?focus.price.parts.filter(p=>p.day===day):[];
+   const sum=k=>parts.reduce((s,p)=>s+(p[k]||0),0);
+   const breakdown=fullNumbers&&v?(sum('i')+sum('c')+sum('o')===v?
+     '<div class="pDailyParts">'+[['普通输入','i'],['缓存输入','c'],['输出','o'],['调用次数','requests']].map(([title,k])=>
+       '<div class="between"><span>'+title+'</span><b>'+num(sum(k))+'</b></div>').join('')+'</div>':
+     '<div class="hint">历史记录缺少完整分项</div>'):'';
+   $('pFocus').classList.toggle('pExact',fullNumbers);
+   $('pFocus').innerHTML=`<div class="between pFocusTop"><strong>${day}</strong>
+    <div class="segments" role="group" aria-label="用量显示方式">
+     <button data-format="short" aria-pressed="${!fullNumbers}" title="按万、亿显示">简写</button>
+     <button data-format="exact" aria-pressed="${fullNumbers}" title="显示完整数字和用量分项">详情</button>
+    </div></div>
+   <div class="pDaily" title="${num(v)} Token">${daily} <em>Token</em>${priceLine(focus.price.days[day])}</div>
+   <small class="pDailyRank">${ranking<0?'当日无记录':'区间第 '+(ranking+1)+' 位'}</small>
+   ${breakdown}<div class="pRankTitle">用量最高的日期</div>
+   ${best.map((d,i)=>`<button class="pRank" data-peak="${d}" title="${d} · ${num(focus.days[d])} Token"><span>${i+1}</span>${dateLabel(d)}<i><b data-bar-width="${focus.days[d]*100/focus.days[best[0]]}"></b></i><strong>${fullNumbers?num(focus.days[d]):fmt(focus.days[d])}</strong></button>`).join('')||'<small>该区间暂无记录</small>'}`;
    sizeBars($('pFocus'));
-   $('pFocus').onclick=e=>{const b=e.target.closest('[data-peak]');if(b)pickDay(b.dataset.peak,true)};
+   $('pFocus').onclick=e=>{
+     const format=e.target.closest('[data-format]');
+     if(format){
+       fullNumbers=format.dataset.format==='exact';remember();detail();
+       $('pFocus').querySelector('[aria-pressed=true]').focus({preventScroll:true});return;
+     }
+     const b=e.target.closest('[data-peak]');if(b)pickDay(b.dataset.peak,true);
+   };
  }
  function listed(){
    const score=x=>mode==='weekShare'?weekUsage.read(x.key).n||0:mode==='picked'?dayValue(x):mode==='last'?(Date.parse(x.last)||0):x[mode];

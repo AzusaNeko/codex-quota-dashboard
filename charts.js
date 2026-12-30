@@ -193,7 +193,7 @@ function bindCharts(){
    const {kpi,zoom:scale,open,hint}=target.dataset;
    if(open){const r=list().find(r=>r.id===open);if(r)details(r);return}
    if(hint){modal('指标说明','<p>'+chartHints[hint]+'</p><button class="link" id="moreHelp">查看全部统计口径 '+icon('arrow')+'</button>','guide');return}
-   if(kpi){metric=kpi==='remaining'?'curve':kpi;chartVisible=true}
+   if(kpi){metric=kpi;chartVisible=true}
    else if(scale!=null)zoom=Number(scale);
    else if(target.id==='toggleChart')chartVisible=!chartVisible;
    else return;

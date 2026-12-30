@@ -55,8 +55,14 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
    await log('rolling zero snapshots merged, reset history and detail verified');
    click('toggleChart');expect(document.getElementById('plot').hidden,'collapse chart');
    click('toggleChart');expect(!document.getElementById('plot').hidden,'expand chart');
+   expect(['calendar','compareModel'].every(id=>document.getElementById(id).closest('header')),'header shortcuts');
    for(const id of ['remaining','money','est','n']){
      const button=document.querySelector('[data-kpi="'+id+'"]');button.click();
+     if(id==='remaining'){
+       expect(document.getElementById('chartMode').value==='remaining'&&document.querySelectorAll('#plot .bar').length===2,'remaining bars');
+       const col=document.querySelector('#plot .bar:last-child .column');
+       expect(Math.abs(col.offsetHeight/col.parentElement.offsetHeight-.95)<.015,'remaining bar percentage');
+     }
      expect(button.getAttribute('aria-pressed')==='true'&&document.getElementById('plot').children.length,'metric '+id);
    }
    for(const id of ['models','mix','records']){
@@ -101,6 +107,11 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
      expect(boxes.every(b=>b.width>=9&&b.height>=12&&b.width<4*b.height)&&grid.offsetHeight<270,'calendar cell geometry');
      expect(grid.querySelectorAll('[aria-pressed=true]').length===1,'calendar selection');
    }
+   expect(document.getElementById('projectOrder').value==='7','default recent week ranking');
+   document.querySelector('[data-format=exact]').click();
+   expect(document.querySelector('.pDailyParts')&&document.querySelector('.pExact .pDaily'),'exact day breakdown');
+   document.querySelector('[data-format=short]').click();
+   await log('recent project order and day format controls');
    checkCalendar(182);
    const range=document.getElementById('pRange');
    range.value='year';range.dispatchEvent(new Event('change'));

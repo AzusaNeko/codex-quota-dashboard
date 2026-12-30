@@ -109,6 +109,20 @@ const projectMath=(()=>{
    }
    return {full,read,available:!!samples,ready:!!samples&&!!full};
  }
+ // Rank a copy for the picker. Never reorder the catalog, table exports or a saved project.
+ function pickerOrder(projects,today,mode){
+   if(mode==='default')return projects.slice();
+   const start=shift(today,1-Number(mode==='last'?'1':mode));
+   const scores=new Map(projects.map(p=>{
+     let tokens=0;
+     if(mode!=='last'){
+       for(const [d,n] of Object.entries(p.days))if(d>=start&&d<=today)tokens+=n;
+     }
+     return [p,tokens];
+   }));
+   return projects.slice().sort((a,b)=>scores.get(b)-scores.get(a)||
+     (b.last||'').localeCompare(a.last||'')||b.total-a.total);
+ }
  function calendar(days,today,range){
    const annual=/^\d{4}$/.test(range);
    const start=annual?range+'-01-01':shift(today,range==='year'?-364:-181);
@@ -127,6 +141,6 @@ const projectMath=(()=>{
    });
    return {keys,cells,start,stop,n,cuts,level,total:keys.reduce((s,d)=>s+days[d],0)};
  }
- return {build,calendar,shift,compareModels,compareProjects,weekUsage};
+ return {build,calendar,shift,pickerOrder,compareModels,compareProjects,weekUsage};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=projectMath;

@@ -22,8 +22,6 @@
       <button id="overviewTab" data-page="overview" data-icon="dashboard" aria-pressed="true"><span>额度概览</span></button>
       <button id="projectTab" data-page="projects" data-icon="folder"><span>项目用量</span></button>
       <button id="modelTab" data-page="models" data-icon="layers"><span>模型分析</span></button>
-      <button id="compareModel" data-icon="compare" aria-haspopup="dialog" disabled><span>同模型对比</span></button>
-      <button id="calendar" data-icon="calendar" aria-haspopup="dialog"><span>重置日历</span></button>
       <button id="historyTab" data-page="history" data-icon="history"><span>历史记录</span></button>
     </nav>
     <nav aria-label="工具与设置" class="navlist secondary">
@@ -41,6 +39,8 @@
       </div>
       <div class="toolbar actions">
         <div class="sync" role="status"><span id="status">正在读取</span><span id="asof"></span></div>
+        <button class="btn topTool" id="calendar" data-icon="calendar" title="重置日历" aria-label="重置日历" aria-haspopup="dialog"><span>重置日历</span></button>
+        <button class="btn topTool" id="compareModel" data-icon="compare" title="同模型对比" aria-label="同模型对比" aria-haspopup="dialog" disabled><span>同模型对比</span></button>
         <button id="reload" class="btn" data-icon="refresh" aria-label="刷新" title="刷新数据"><span>刷新</span></button>
         <button id="export" class="btn" data-icon="download" aria-label="导出 CSV" disabled><span>导出</span></button>
         <button id="fold" class="btn" data-icon="widget" hidden><span id="foldLabel">悬浮条</span></button>
