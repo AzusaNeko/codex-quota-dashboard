@@ -32,8 +32,10 @@ function historySummary(periods){
  return `<section class="panel analysis" aria-label="历史周期指标"><div class="kpis">
    ${tiles.map(([id,name,value,hint,title])=>metricTile({id,name,value,hint,title:title||hint,selected:id===metric})).join('')}
    </div>${chartDivider('toggleChart','plot',chartVisible)}
-   <div id="overviewTools" class="chartTools between"><h2 id="chartName"></h2><span class="peak">最近重置 ${dt(latest.start)}</span></div>
-   <div id="plot"></div></section>`;
+   <div class="chartFold"><div class="foldInner">
+     <div id="overviewTools" class="chartTools between"><h2 id="chartName"></h2><span class="peak">最近重置 ${dt(latest.start)}</span></div>
+     <div id="plot"></div>
+   </div></div></section>`;
 }
 function periodMatch(r){
  if(sampleFilter==='valid')return !!r.est;
