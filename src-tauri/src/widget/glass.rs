@@ -5,13 +5,14 @@ use windows_sys::Win32::{
     UI::{Accessibility::{HIGHCONTRASTW, HCF_HIGHCONTRASTON}, Controls::*},
 };
 
-// A non-layered host owns the rounded hit region, capture, focus and pin state.
-// A disabled, input-transparent child draws premultiplied BGRA only. Alpha-zero
-// pixels on the child hit its parent, not unrelated windows behind the strip.
+// The host owns input, capture, pinning and the optional DWM material. A
+// no-redirection host cannot reliably present a layered *child* on all GPUs.
+// Present an owned, non-activating popup in screen coordinates instead.
 thread_local! {
     static LAYER: Cell<HWND> = const { Cell::new(null_mut()) };
     static TOOL: Cell<HWND> = const { Cell::new(null_mut()) };
     static MATERIAL: Cell<Option<(bool,bool)>> = const { Cell::new(None) };
+    static PRESENTED: Cell<bool> = const { Cell::new(false) };
 }
 static ALLOWED: AtomicBool = AtomicBool::new(true);
 static CONTRAST: AtomicBool = AtomicBool::new(false);
@@ -59,9 +60,9 @@ unsafe fn fallback(hwnd: HWND) {
 pub(super) unsafe fn install(hwnd: HWND) {
     preferences();
     let layer = CreateWindowExW(
-        WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE,
+        WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
         windows_sys::core::w!("STATIC"), null(),
-        WS_CHILD | WS_VISIBLE | WS_DISABLED, 0, 0, 1, 1, hwnd, null_mut(), null_mut(), null(),
+        WS_POPUP | WS_DISABLED, 0, 0, 1, 1, hwnd, null_mut(), null_mut(), null(),
     );
     LAYER.set(layer);
     if layer.is_null() {
@@ -80,6 +81,29 @@ pub(super) unsafe fn install(hwnd: HWND) {
         SendMessageW(tip, TTM_ADDTOOLW, 0, (&mut tool as *mut TTTOOLINFOW) as isize);
         TOOL.set(tip);
     }
+}
+
+// No asynchronous follow-up: move the surface in the same window-position
+// notification as its input host, including across negative monitor origins.
+pub(super) unsafe fn sync_position(hwnd: HWND) {
+    let layer = LAYER.get();
+    if layer.is_null() || !PRESENTED.get() { return; }
+    let shown = IsWindowVisible(layer) != 0;
+    if IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 {
+        if shown { ShowWindow(layer, SW_HIDE); }
+        return;
+    }
+    let mut owner = RECT::default();
+    let mut face = RECT::default();
+    if GetWindowRect(hwnd, &mut owner) == 0 || GetWindowRect(layer,&mut face) == 0 { return; }
+    let pinned = |w| GetWindowLongW(w,GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0;
+    let top = pinned(hwnd);
+    let z_changed = pinned(layer) != top;
+    if shown && !z_changed && owner.left == face.left && owner.top == face.top { return; }
+    let mut flags = SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSIZE | SWP_SHOWWINDOW;
+    if !z_changed && shown { flags |= SWP_NOZORDER; }
+    let after = if top { HWND_TOPMOST } else if z_changed { HWND_NOTOPMOST } else { HWND_TOP };
+    SetWindowPos(layer,after,owner.left,owner.top,0,0,flags);
 }
 
 pub(super) unsafe fn tooltip(hwnd: HWND) {
@@ -393,15 +417,21 @@ pub(super) unsafe fn paint(hwnd: HWND, dc: HDC, printing: bool) {
         material(hwnd,scene.style);
         let blend=BLENDFUNCTION{BlendOp:AC_SRC_OVER as u8,BlendFlags:0,SourceConstantAlpha:255,AlphaFormat:AC_SRC_ALPHA as u8};
         let size=SIZE{cx:w,cy:h};
-        if UpdateLayeredWindow(layer,null_mut(),null(),&size,dib.dc,&POINT::default(),0,&blend,ULW_ALPHA)==0 {
+        let mut origin=POINT::default();
+        ClientToScreen(hwnd,&mut origin);
+        if UpdateLayeredWindow(layer,null_mut(),&origin,&size,dib.dc,&POINT::default(),0,&blend,ULW_ALPHA)==0 {
             fallback(hwnd);
-        } else if let Some(app) = APP.get().filter(|a| a.state::<State>().interactive_test) {
+            return;
+        }
+        PRESENTED.set(true);
+        sync_position(hwnd);
+        if let Some(app) = APP.get().filter(|a| a.state::<State>().interactive_test) {
             let mut bounds=RECT::default();
             GetWindowRect(layer,&mut bounds);
             let pos=POINT{x:bounds.left+w/2,y:bounds.top+5};
             let hit=WindowFromPoint(pos)==hwnd;
-            log_test(app,&format!("BGRA {}x{} @ {},{} alpha={} child={} host={} hit={}",
-                w,h,bounds.left,bounds.top,scene.style.alpha,IsWindowVisible(layer),IsWindowVisible(hwnd),hit));
+            log_test(app,&format!("BGRA {}x{} @ {},{} alpha={} surface={} host={} hit={} hwnd={}",
+                w,h,bounds.left,bounds.top,scene.style.alpha,IsWindowVisible(layer),IsWindowVisible(hwnd),hit, layer as usize));
         }
     } else if !dc.is_null() {
         BitBlt(dc,0,0,w,h,dib.dc,0,0,SRCCOPY);

@@ -346,6 +346,11 @@ unsafe extern "system" fn proc(
             change.styleNew = strip_style(wp as i32, change.styleNew);
             return 0;
         }
+        WM_WINDOWPOSCHANGED => {
+            let out = DefSubclassProc(h, msg, wp, lp);
+            glass::sync_position(h);
+            return out;
+        }
         WM_NCCALCSIZE | WM_NCPAINT => return 0,
         // Keep Tao's activation handling without repainting non-client pixels.
         WM_NCACTIVATE => return DefSubclassProc(h, msg, wp, -1),
