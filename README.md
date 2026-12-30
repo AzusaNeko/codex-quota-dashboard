@@ -158,6 +158,8 @@ $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
 
 ### 页面结构与界面规范
 
+飞燕图标的各尺寸 PNG 保存在 `assets/swift/`。`node stage.cjs` 用同一组图片生成 Windows 多尺寸 ICO、Tauri 应用图标和 macOS 图标集。Windows 托盘沿用程序图标，macOS 菜单栏使用按外观着色的飞燕轮廓。网页、离线快照与看板内嵌侧栏图标和标签页图标，无需外部资源。
+
 `index.html` 提供主窗口结构。`template.cjs` 分别生成本地服务、离线数据和桌面资源，`web-reader.js` 只用于网页。`desktop-ui.cjs` 生成独立脚本并加载 `bridge.js`，桌面端通过现有 IPC 读取用量和保存 CSV。新增界面字段不写入计量缓存。
 
 `dashboard.css` 管理全局字号、颜色、间距和控件。侧栏默认 200 px，窗口变窄时折叠为 64 px 或更小。主区标准边距 24 px，面板间距 26 px，圆角 10 px，表格行高 43 px。默认系统字体和等宽数字。图表主色为青蓝，预警用琥珀色，选中状态同时用字重或下划线标识。可变图形尺寸用 CSS 类或单独的 DOM 样式属性设置，保持 WebView 的安全策略不变。

@@ -26,6 +26,44 @@ test('Web, snapshot and desktop templates have explicit independent data readers
    assert.doesNotMatch(html,/\/\*(?:STYLES|SCRIPTS)\*\//);
  }
 });
+test('The dashboard and standalone snapshot embed the Swift logo and favicon without external files',()=>{
+ const template=require('./template.cjs');
+ for(const html of [template(),template.desktop().html]){
+   const logo=html.match(/<img class="logo" src="data:image\/png;base64,([^"]+)"/);
+   const favicon=html.match(/<link rel="icon"[^>]+href="data:image\/png;base64,([^"]+)"/);
+   assert.ok(logo&&favicon);
+   assert.equal(logo[1],fs.readFileSync(path.join(__dirname,'assets/swift/96.png'),'base64'));
+   assert.equal(favicon[1],fs.readFileSync(path.join(__dirname,'assets/swift/32.png'),'base64'));
+   assert.doesNotMatch(html,/<svg class="logo"|assets\/swift\//);
+ }
+});
+test('Native Windows and macOS packaging uses each matching Swift PNG and the menu bar mask',t=>{
+ const tmp=fs.mkdtempSync(path.join(process.env.QUOTA_TEST_PARENT||os.tmpdir(),'quota-icons-'));
+ t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+ const icons=path.join(tmp,'icons');
+ require('./app-icons.cjs')(tmp,icons);
+ const asset=name=>fs.readFileSync(path.join(__dirname,'assets/swift',name+'.png'));
+ const ico=fs.readFileSync(path.join(icons,'icon.ico'));
+ const sizes=[16,20,24,32,40,48,64,96,128,256];
+ assert.equal(ico.readUInt32LE(0),65536);
+ assert.equal(ico.readUInt16LE(4),sizes.length);
+ sizes.forEach((size,i)=>{
+   const entry=6+i*16,start=ico.readUInt32LE(entry+12),length=ico.readUInt32LE(entry+8);
+   const frame=ico.subarray(start,start+length);
+   assert.equal(ico[entry]||256,size);
+   assert.equal(ico[entry+1]||256,size);
+   assert.equal(frame.readUInt32BE(16),size);
+   assert.equal(frame.readUInt32BE(20),size);
+   assert.equal(frame[25],6); // PNG RGBA
+   assert.deepEqual(frame,asset(size));
+ });
+ assert.deepEqual(fs.readFileSync(path.join(icons,'icon.png')),asset(256));
+ assert.deepEqual(fs.readFileSync(path.join(icons,'tray.png')),asset('tray-template'));
+ for(const size of [16,32,128,256,512])for(const scale of [1,2]){
+   const name=`icon_${size}x${size}${scale===2?'@2x':''}.png`;
+   assert.deepEqual(fs.readFileSync(path.join(tmp,'CodexQuota.iconset',name)),asset(size*scale));
+ }
+});
 test('Filters select whole reset cycles at Beijing-day boundaries without modifying usage',()=>{
  const day=t=>new Date(t+28800000).toISOString().slice(0,10);
  const selected={start:Date.parse('2026-12-29T16:00:00Z'),plan:'pro',closed:true,tally:{n:150},models:[['a',{n:50}],['b',{n:100}]]};

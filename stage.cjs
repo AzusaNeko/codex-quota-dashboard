@@ -7,10 +7,4 @@ if(require('./src-tauri/tauri.conf.json').version!==version||!fs.readFileSync('s
 const run=(...args)=>execFileSync(process.execPath,args,{stdio:'inherit'});
 run('desktop-ui.cjs',web,service);
 run('--check',path.join(web,'renderer.js'));
-run('mac-icons.cjs',path.resolve('dist'));
-const out='src-tauri/icons';fs.mkdirSync(out,{recursive:true});
-const data=fs.readFileSync('dist/CodexQuota.iconset/icon_128x128@2x.png');
-fs.writeFileSync(out+'/icon.png',data);
-fs.copyFileSync('dist/trayTemplate@2x.png',out+'/tray.png');
-const head=Buffer.alloc(22);head.writeUInt16LE(1,2);head.writeUInt16LE(1,4);head.writeUInt16LE(1,10);head.writeUInt16LE(32,12);head.writeUInt32LE(data.length,14);head.writeUInt32LE(head.length,18);
-fs.writeFileSync(out+'/icon.ico',Buffer.concat([head,data]));
+require('./app-icons.cjs')(path.resolve('dist'),path.resolve('src-tauri/icons'));

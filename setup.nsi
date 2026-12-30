@@ -93,7 +93,7 @@ Section
   RMDir "$INSTDIR\locales"
   keepLegacy:
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  CreateShortCut "$DESKTOP\${NAME}.lnk" "$INSTDIR\CodexQuota.exe" "" "$INSTDIR\CodexQuota.exe" 0 SW_SHOWNORMAL "" "查看 Codex 额度和重置历史"
+  CreateShortCut "$DESKTOP\${NAME}.lnk" "$INSTDIR\CodexQuota.exe" "" "$INSTDIR\resources\app\app.ico" 0 SW_SHOWNORMAL "" "查看 Codex 额度和重置历史"
   WriteRegStr HKCU "${ENTRY}" "DisplayName" "${NAME}"
   WriteRegStr HKCU "${ENTRY}" "DisplayVersion" "${APP_VERSION}"
   WriteRegStr HKCU "${ENTRY}" "DisplayIcon" "$INSTDIR\CodexQuota.exe"

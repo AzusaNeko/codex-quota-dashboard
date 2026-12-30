@@ -32,6 +32,10 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
  const wait=async f=>{for(let i=0;i<150;i++){if(await f())return;await new Promise(r=>setTimeout(r,120))}throw Error('timeout '+String(f).slice(0,120))};
  try{
    await wait(()=>typeof data!=='undefined'&&data?.accounts?.length>0);
+   const logo=document.querySelector('.brand img.logo');
+   await logo.decode();
+   expect(logo.naturalWidth===96&&logo.naturalHeight===96,'dashboard logo');
+   await log('brand image decoded: '+logo.naturalWidth+'px');
    expect(data.projects?.attributed===1440,'fixture total');
    expect(document.querySelector('[data-kpi=remaining] .big').textContent.includes('95%'),'weekly quota');
    if(localStorage.getItem('smoke-reopen')){

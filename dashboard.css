@@ -66,7 +66,7 @@ select:enabled:hover,input:enabled:hover,.btn:enabled:hover,.control:hover{borde
 }
 .sidebar{position:fixed;inset:0 auto 0 0;width:var(--rail);background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:0 10px 12px;z-index:6;overflow:auto;scrollbar-width:thin}
 .brand{display:flex;align-items:center;gap:8px;padding:0 1px 0 4px;height:var(--head);flex:none;white-space:nowrap;font-size:15px;font-weight:600;letter-spacing:-.4px}
-.logo{width:30px;height:30px;flex:none}
+.logo{width:34px;height:34px;flex:none;object-fit:contain}
 #railToggle{margin-left:auto;width:26px;color:var(--muted)}
 .navlist{display:flex;flex-direction:column;gap:4px;padding:12px 0}
 .navlist button{display:flex;align-items:center;gap:12px;color:#44444c;height:39px;padding:0 13px;border-radius:8px;white-space:nowrap;position:relative;flex:none}
@@ -78,7 +78,7 @@ select:enabled:hover,input:enabled:hover,.btn:enabled:hover,.control:hover{borde
 .compactRail,.floatRail{--rail:64px}
 .compactRail .brand{padding:0;justify-content:center}
 .compactRail .brand>span{display:none}
-.compactRail .brand .logo{position:absolute;pointer-events:none;width:28px;height:28px}
+.compactRail .brand .logo{position:absolute;pointer-events:none;width:32px;height:32px}
 .compactRail .brand:not(:hover) #railToggle:not(:focus-visible) .ico,.compactRail .brand:has(#railToggle:focus-visible) .logo,.compactRail .brand:hover .logo{visibility:hidden}
 .compactRail #railToggle{position:relative;margin:0;width:36px;height:36px}
 .compactRail .navlist button{padding:0;justify-content:center}

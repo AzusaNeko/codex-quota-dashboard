@@ -13,7 +13,9 @@ function build(desktop=false){
    : read('web-reader.js');
  const js=["'use strict';",runtime,...scripts.map(read),'initDashboard();'].join('\n');
  const scriptTag=desktop?'<script src="./bridge.js"></script><script src="./renderer.js"></script>':'<script>\n'+js+'\n</script>';
+ // Keep the local web page and standalone snapshots self-contained, including the favicon.
  const html=read('index.html')
+   .replace(/assets\/swift\/\d+\.png/g,name=>'data:image/png;base64,'+fs.readFileSync(path.join(__dirname,name),'base64'))
    .replace('/*STYLES*/',()=>styles.map(read).join('\n'))
    .replace('<script>/*SCRIPTS*/</script>',()=>scriptTag);
  if(html.includes('/*STYLES*/')||html.includes('/*SCRIPTS*/')||!html.includes(scriptTag))throw Error('Invalid dashboard template');
