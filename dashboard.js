@@ -54,22 +54,21 @@ function showTip(anchor,txt,side=false){
  tip.style.top=Math.max(6,Math.min(y,innerHeight-h-8))+'px';
 }
 function sideBar(){
- const small=matchMedia('(max-width: 1090px)'),toggle=$('railToggle');
- let wideOverride=false,preferClosed=saved('rail')==='closed';
+ const small=matchMedia('(max-width: 1090px)'),stacked=matchMedia('(max-width: 779px)'),toggle=$('railToggle');
+ let narrowOpen=false,preferClosed=saved('rail')==='closed';
  function update(){
-   const collapsed=small.matches?!wideOverride:preferClosed;
+   const collapsed=small.matches?!narrowOpen:preferClosed;
    document.body.classList.toggle('compactRail',collapsed);
-   document.body.classList.toggle('floatRail',small.matches&&wideOverride);
    toggle.setAttribute('aria-expanded',String(!collapsed));
    toggle.title=collapsed?'展开侧边栏':'收起侧边栏';
    toggle.setAttribute('aria-label',toggle.title);closeTip();
  }
  toggle.onclick=()=>{
-   if(small.matches)wideOverride=!wideOverride;
+   if(small.matches)narrowOpen=!narrowOpen;
    else{preferClosed=!preferClosed;savePref('rail',preferClosed?'closed':'open')}
    update();
  };
- small.addEventListener('change',()=>{wideOverride=false;update()});
+ small.addEventListener('change',()=>{narrowOpen=false;update()});
  for(const b of document.querySelectorAll('.navlist button')){
    const label=b.textContent;
    b.setAttribute('aria-label',label);
@@ -77,12 +76,12 @@ function sideBar(){
    b.addEventListener('pointerenter',hint);b.addEventListener('pointerleave',closeTip);
    b.addEventListener('focus',hint);b.addEventListener('blur',closeTip);
  }
- document.addEventListener('click',e=>{
-   if(e.target.closest('#railToggle'))return;
-   if(wideOverride){wideOverride=false;update()}
-   if(e.target.closest('.navlist'))closeTip();
+ $('sidebar').addEventListener('click',e=>{
+   if(!e.target.closest('.navlist button'))return;
+   if(stacked.matches&&narrowOpen){narrowOpen=false;update()}
+   closeTip();
  });
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&wideOverride){wideOverride=false;update()}});
+ $('sidebar').addEventListener('keydown',e=>{if(e.key==='Escape'&&narrowOpen){narrowOpen=false;update();toggle.focus()}});
  update();
 }
 

@@ -9,8 +9,11 @@
  .filterbar:has(#resetTime:not([hidden])) #clearFilters span{display:none}
  .filterbar:has(#resetTime:not([hidden])) #clearFilters{margin:0;width:24px;height:var(--ctrl)}
 }
-@media(min-width:780px) and (max-width:960px){
+@media(min-width:780px) and (max-width:1090px){
  .filterbar:has(#resetTime:not([hidden])){gap:5px}
+ #filters{container:filters / inline-size}
+}
+@container filters (max-width:880px){
  #filters:has(#resetTime:not([hidden]))>.control .ico{display:none}
  #filters:has(#resetTime:not([hidden]))>.control select{padding-inline:8px 20px}
  #filters:has(#resetTime:not([hidden]))>.control:after{right:9px}
@@ -20,6 +23,13 @@
  #overviewMeta{gap:8px}
  #todayUsage{padding-right:8px}
  #todayUsage .tokenUnit{display:none}
+}
+@container filters (max-width:700px){
+ #filters #modelFilter{max-width:98px}
+ #overviewMeta{min-height:23px;font-size:12px;gap:6px}
+ #todayUsage{padding-right:6px}
+ #projectTools .pSelector{flex:1 1 125px;max-width:165px}
+ #projectTools .pSelector select{min-width:0;width:100%}
 }
 @media(max-width:779px){
  #overviewMeta{min-height:24px;gap:8px;flex-wrap:wrap;justify-content:flex-end}
@@ -101,6 +111,15 @@
  .kpi{padding-inline:12px}.chartbox{gap:8px}
  .speed>div{flex-direction:column}.metricNote{line-height:16px}
  .segments button{padding:4px 7px}.big{font-size:24px}
+}
+@media(min-width:780px) and (max-width:880px){
+ body:not(.compactRail) .kpi{padding-inline:9px}
+ body:not(.compactRail) .metricHeading{gap:4px}
+ body:not(.compactRail) .metricLabel{font-size:13px}
+ body:not(.compactRail) .big{font-size:22px}
+ body:not(.compactRail) #plot{padding-inline:9px}
+ body:not(.compactRail) .chartbox{gap:6px}
+ body:not(.compactRail) .axis{min-width:32px}
 }
 @media(max-height:630px){
  .analysis{--plot-height:96px}

@@ -4,6 +4,9 @@ const {spawn}=require('node:child_process');
 const dir=path.join(fs.mkdtempSync(path.join(process.env.QUOTA_TEST_PARENT||os.tmpdir(),'quota-native-')),'quota-test');
 const root=path.join(dir,'fixtures');
 fs.mkdirSync(path.join(root,'sessions'),{recursive:true});
+if(process.argv.includes('--narrow')){
+ fs.writeFileSync(path.join(dir,'layout-v2.json'),JSON.stringify({width:890,height:638,max:false}));
+}
 const data=[{type:'session_meta',payload:{creator_account_id:'demo'}},{type:'turn_context',payload:{model:'gpt-6.3-astra'}}];
 for(let i=0;i<6;i++)data.push({type:'event_msg',timestamp:new Date(Date.now()-(6-i)*60000).toISOString(),payload:{type:'token_count',info:{last_token_usage:{input_tokens:100,cached_input_tokens:50,output_tokens:20,total_tokens:120},total_token_usage:{total_tokens:120*(i+1)}},rate_limits:{plan_type:'pro',primary:{window_minutes:10080,resets_at:Math.floor(Date.now()/1000)+604000,used_percent:i}}}});
 const old=data.slice(2).map(entry=>{

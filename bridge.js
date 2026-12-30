@@ -50,6 +50,20 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
    }
    await document.fonts.ready;
    await log('viewport '+innerWidth+'x'+innerHeight+' DPR '+devicePixelRatio+' · first ledger and chart '+Math.round(performance.now())+'ms');
+   if(innerWidth>=780&&innerWidth<=1090){
+     const rail=document.getElementById('railToggle');
+     expect(rail.getAttribute('aria-expanded')==='false','initial compact rail');
+     click('railToggle');
+     const right=document.getElementById('sidebar').getBoundingClientRect().right;
+     for(const selector of ['.workspace','#pageTitle','#filters','.kpi','#plot','.tablePanel']){
+       expect(document.querySelector(selector).getBoundingClientRect().left>=right-1,'sidebar covers '+selector);
+     }
+     click('historyTab');click('overviewTab');
+     expect(rail.getAttribute('aria-expanded')==='true','keep sidebar open on navigation');
+     expect(document.documentElement.scrollWidth<=document.documentElement.clientWidth+1,'expanded rail fits');
+     click('railToggle');
+     await log('narrow sidebar: non-overlapping header, filters, metrics, chart and table');
+   }
    if(window.quotaDesktop.titlebar){
      const header=document.querySelector('header.top'),buttons=[...header.querySelectorAll('#windowControls button')];
      expect(buttons.map(b=>b.id).join(',')==='winMinimize,winMaximize,winClose','titlebar button order');

@@ -23,6 +23,8 @@ mod platform;
 #[cfg(windows)]
 mod widget;
 const TITLE: &str = "Codex 额度看板";
+const MIN_WIDTH: f64 = 810.;
+const MIN_HEIGHT: f64 = 560.;
 
 #[derive(Default)]
 struct State {
@@ -286,22 +288,40 @@ fn remember_bar(handle: &AppHandle, x: i32, y: i32) {
         });
     }
 }
+// Windows can report the size of a minimized caption (e.g. 144 x 17.5 at 200%).
+// Keep the last normal bounds separately from the maximize flag. Allow one
+// logical pixel of rounding at fractional display scales.
+fn valid_bounds(width: f64, height: f64) -> bool {
+    width >= MIN_WIDTH - 1. && height >= MIN_HEIGHT - 1.
+}
+fn record_bounds(layout: &mut Value, width: f64, height: f64, maximized: bool) {
+    if !valid_bounds(width, height) {
+        return;
+    }
+    layout["max"] = json!(maximized);
+    if !maximized {
+        layout["width"] = json!(width);
+        layout["height"] = json!(height);
+    }
+}
+fn remember_dashboard(a: &AppHandle, w: &tauri::WebviewWindow) {
+    if w.is_minimized().unwrap_or(true) {
+        return;
+    }
+    if let (Ok(size), Ok(scale), Ok(max)) = (w.inner_size(), w.scale_factor(), w.is_maximized()) {
+        let size = size.to_logical::<f64>(scale);
+        let state = a.state::<State>();
+        let mut layout = state.layout.lock().unwrap();
+        record_bounds(&mut layout, size.width, size.height, max);
+    }
+}
 fn fold(a: &AppHandle, minimize: bool) {
     let s = a.state::<State>();
     *s.requested.lock().unwrap() = None;
     s.hidden.store(minimize, SeqCst);
     let epoch = s.epoch.fetch_add(1, SeqCst) + 1;
     if let Some(w) = a.get_webview_window("main") {
-        let max = w.is_maximized().unwrap_or(false);
-        if let Ok(size) = w.inner_size() {
-            let mut loc = s.layout.lock().unwrap();
-            loc["max"] = json!(max);
-            if !max && size.width > 0 {
-                let scale = w.scale_factor().unwrap_or(1.);
-                loc["width"] = json!(size.width as f64 / scale);
-                loc["height"] = json!(size.height as f64 / scale);
-            }
-        }
+        remember_dashboard(a, &w);
         save_layout(a);
         let _ = w.hide();
         let app = a.clone();
@@ -337,6 +357,7 @@ fn show_ready(a: &AppHandle) {
     if let Some(w) = a.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
+        remember_dashboard(a, &w);
         let _ = w.set_focus();
         if let Some(bar) = a.get_window("bar") {
             let _ = bar.hide();
@@ -387,7 +408,7 @@ fn expand(app: &AppHandle, cmd: &str) {
                     bounds["width"].as_f64().unwrap_or(1410.).min(size.width),
                     bounds["height"].as_f64().unwrap_or(930.).min(size.height),
                 )
-                .min_inner_size(810f64.min(size.width), 560f64.min(size.height))
+                .min_inner_size(MIN_WIDTH.min(size.width), MIN_HEIGHT.min(size.height))
                 .center()
                 .maximized(bounds["max"] == true)
                 .on_navigation(|u| {
@@ -416,10 +437,17 @@ fn expand(app: &AppHandle, cmd: &str) {
                     }
                 }
                 WindowEvent::Resized(_) => {
-                    if handle.get_webview_window("main").is_some_and(|w| {
-                        w.is_visible().unwrap_or(false) && w.is_minimized().unwrap_or(false)
-                    }) {
+                    let Some(w) = handle.get_webview_window("main") else {
+                        return;
+                    };
+                    if !w.is_visible().unwrap_or(false) {
+                        return;
+                    }
+                    if w.is_minimized().unwrap_or(false) {
                         fold(&handle, false);
+                    } else {
+                        // Cache resize events in memory. Only persist when folding or exiting.
+                        remember_dashboard(&handle, &w);
                     }
                 }
                 _ => {}
@@ -640,7 +668,13 @@ async fn ui(window: tauri::WebviewWindow, op: String, args: Vec<Value>) -> Resul
       return tauri::async_runtime::spawn_blocking(move || {
         for _ in 0..60 {
           if !window.is_visible().unwrap_or(true) && a.get_window("bar").is_some_and(|b| b.is_visible().unwrap_or(false)) {
-            log_test(&a,"minimize returned to floating strip");
+            let saved=read(&a.state::<State>().dir.join("layout-v2.json"));
+            let width=saved["width"].as_f64().unwrap_or_default();
+            let height=saved["height"].as_f64().unwrap_or_default();
+            if !valid_bounds(width,height) {
+              return Err(format!("minimized caption saved as dashboard: {width} x {height}"));
+            }
+            log_test(&a,&format!("minimize returned to floating strip, retained {width} x {height}"));
             expand(&a,"show");
             return Ok(Value::Null);
           }
@@ -687,6 +721,14 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let mut layout = read(&dir.join("layout-v2.json"));
     if !layout.is_object() {
         layout = json!({})
+    }
+    // Recover old installations that persisted the minimized rectangle.
+    if !valid_bounds(
+        layout["width"].as_f64().unwrap_or_default(),
+        layout["height"].as_f64().unwrap_or_default(),
+    ) {
+        layout["width"] = Value::Null;
+        layout["height"] = Value::Null;
     }
     for field in ["width", "height", "max", "x", "y"] {
         if layout[field].is_null() {
@@ -807,6 +849,26 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     Ok(())
+}
+#[cfg(test)]
+mod dashboard_tests {
+    use super::*;
+
+    #[test]
+    fn minimized_caption_never_overwrites_normal_or_maximized_geometry() {
+        let mut bounds = json!({"x": -1465, "y": 4});
+        record_bounds(&mut bounds, 1405., 846., false);
+        let normal = bounds.clone();
+        record_bounds(&mut bounds, 144., 17.5, false);
+        assert_eq!(bounds, normal);
+        record_bounds(&mut bounds, 1920., 1040., true);
+        record_bounds(&mut bounds, 0., 0., false);
+        assert_eq!(bounds, json!({"width":1405.0,"height":846.0,"max":true,"x":-1465,"y":4}));
+        record_bounds(&mut bounds, MIN_WIDTH, MIN_HEIGHT, false);
+        assert_eq!(bounds["width"], MIN_WIDTH);
+        assert_eq!(bounds["height"], MIN_HEIGHT);
+        assert_eq!(bounds["max"], false);
+    }
 }
 fn main() {
     // The isolated smoke test has its own fixtures and WebView profile. Never
