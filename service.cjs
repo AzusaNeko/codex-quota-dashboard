@@ -15,6 +15,12 @@ const send=(event,data,id)=>process.stdout.write(JSON.stringify({event,data,id})
 const offline=process.env.QUOTA_OFFLINE==='1';
 let prefs={},leaving=false,worker,selected='',state={busy:false},news,projectTab=false,pinned=true,startup=false;
 try{prefs=JSON.parse(fs.readFileSync(settings,'utf8'))||{}}catch{}
+function appearance(raw){
+ const mode=['system','light','dark','clear','solid'].includes(raw?.mode)?raw.mode:'system';
+ const opacity=Number.isFinite(raw?.opacity)?Math.min(100,Math.max(0,Math.round(raw.opacity))):75;
+ return {mode,opacity,text:raw?.text==='light'?'light':'dark',blur:raw?.blur===true};
+}
+let stripStyle=appearance(prefs.appearance);
 function persist(){try{fs.writeFileSync(settings,JSON.stringify(prefs),{mode:0o600})}catch{}}
 const {reader,history}=require('./official.cjs');
 const {alertFor}=require('./analytics.cjs');
@@ -90,11 +96,12 @@ function barData(){
  const cells=[
  [plan+(r?(r.source==='official'&&!stale?' · 官方':' · 本机'):''),r?(expired||stale?'上次 ':'剩余 ')+(100-r.pc)+'%':state.error?'读取失败':state.busy?'正在读取':'暂无记录'],
  ['已用 Token',r?number(r.tally.n):'—'],
- [r?.est?'满周 · '+(r.missed>r.span*.25?'缺口多':'可信度'+r.est.level):'满周估算',r?.est?number(r.est.n):'待积累'],
+ [r?.est&&(r.missed>r.span*.25||r.span<5)?'满周估算 · '+(r.missed>r.span*.25?'缺口多':'低'):'满周估算',r?.est?number(r.est.n):'待积累'],
  ['API 等值',!r||r.tally.unknown===r.tally.n?'—':'¥'+Math.round(r.tally.usd*fx).toLocaleString('zh-CN')],
  [expired?'原定重置':'预计重置',r?.rollingZero?.pending?'待确定':r?stamp(r.end):'—']];
  if(notice)cells.push(notice);
- send('bar',{cells,plan,fx,signal,r:r?{pc:r.pc,tally:r.tally,est:r.est,span:r.span,missed:r.missed,source:r.source,pace:preview?null:r.pace,last:r.last,end:r.end,preview}:null,
+ const estimateTip=r?.est?'满周估算 · 可信度'+r.est.level+' · 有效 '+r.span+' 点 · 跳过 '+r.missed+' 点':'等待完整的 1% 样本';
+ send('bar',{cells,plan,fx,signal,appearance:stripStyle,estimateTip,compact:!!prefs.compact,r:r?{pc:r.pc,tally:r.tally,est:r.est,span:r.span,missed:r.missed,source:r.source,pace:preview?null:r.pace,last:r.last,end:r.end,preview}:null,
    tip:preview?'上次数据 · 正在重新读取':(r?plan+' 剩余 '+(100-r.pc)+'% · '+(r.pace?'消耗 '+r.pace.rate.toFixed(1)+' 点/时 · ':'')+'最后记录 '+stamp(r.last):'Codex 额度看板'),
    warn:!!(r&&(expired||stale||r.pc>=90||state.error)),error:!!state.error});
 }
@@ -111,7 +118,7 @@ async function safeFetch(input,options){
 const updates=createUpdater({version:require('./package.json').version,dir:path.join(userData,'updates'),fetcher:safeFetch,changed:()=>announce(),
  launch:mac?file=>new Promise((ok,no)=>{const child=spawn('/usr/bin/open',[file],{stdio:'ignore'});child.on('error',no);child.on('exit',c=>c?no():ok())}):undefined});
 function info(){
- return {mac,pinned,compact:!!prefs.compact,tibo:prefs.tibo===true,tiboAlerts:prefs.tiboAlerts!==false,live:prefs.live!==false,alerts:prefs.alerts!==false,...updates.status(),auto:prefs.auto!==false,startup};
+ return {mac,pinned,appearance:stripStyle,compact:!!prefs.compact,tibo:prefs.tibo===true,tiboAlerts:prefs.tiboAlerts!==false,live:prefs.live!==false,alerts:prefs.alerts!==false,...updates.status(),auto:prefs.auto!==false,startup};
 }
 function announce(){send('info',info())}
 function stop(){if(leaving)return;leaving=true;clearInterval(pollTimer);client?.close();news?.close();worker?.kill();process.exit(0)}
@@ -137,6 +144,14 @@ async function handle(op,args){
    if(!mac&&prefs.auto!==false&&updates.status().stage==='ready')await updates.install(false);
    send('quit',true);
  }else if(op==='opts'){
+   if(name==='appearance'){
+     const next=appearance(value);
+     // Commit only this preference. Do not lose other settings on an I/O error.
+     const out={...prefs,appearance:next};
+     fs.writeFileSync(settings+'.tmp',JSON.stringify(out),{mode:0o600});
+     fs.renameSync(settings+'.tmp',settings);
+     prefs=out;stripStyle=next;
+   }
    if(name==='pinned')pinned=!!value;
    if(name==='startup')startup=!!value;
    if(['compact','tibo','tiboAlerts','alerts','auto','live'].includes(name)&&typeof value==='boolean'){

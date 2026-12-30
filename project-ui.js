@@ -30,6 +30,8 @@ const projectPage=(()=>{
  const storageKey='projectUsage.v1';
  let reverse=false,modelKey='',projectOrder='7',fullNumbers=false;
  let view,stat='n',visible=saved('usageChart')!=='closed',measured,rangeOptions,weekTitle='';
+ let dayOnly=false;
+ const onMap=()=>!reverse&&stat==='heat';
  let settings={};
  try{settings=JSON.parse(localStorage.getItem(storageKey))||{}}catch{}
  if(orders.some(([id])=>id===settings.projectOrder))projectOrder=settings.projectOrder;
@@ -73,6 +75,8 @@ const projectPage=(()=>{
  function drill(kind,row){
    const target=kind==='model',p=pages[Number(target)],prior=current();
    Object.assign(p,{scope:prior.scope,from:prior.from,to:prior.to,model:target?row.model:'',project:target?'all':row.key});
+   if(onMap())Object.assign(p,{scope:'custom',from:dayOnly?day:chart.start,to:dayOnly?day:chart.stop});
+   if(!target)stat='n';
    results.reset(target?'project':'model');
    switchTo(true,target);
  }
@@ -106,6 +110,9 @@ const projectPage=(()=>{
    $('projectTools').onclick=e=>{
      if(e.target.closest('#pReset')){
        const p=current();
+       if(onMap()){
+         p.model='';p.project='all';dayOnly=false;results.reset('project');remember();render(true);return;
+       }
        Object.assign(p,{scope:reverse?'all':'7',model:'',project:'all',from:'',to:''});
        results.reset(primaryTab());stat='n';remember();render(true);
      }
@@ -115,39 +122,47 @@ const projectPage=(()=>{
      const {bin,hint,stat:id}=b.dataset;
      if(bin!=null){usageChart.detail(view.bins[+bin],showCost);return}
      if(hint){modal('指标说明','<p>'+usageChart.hints[hint]+'</p><button id="moreHelp" class="link">统计口径 '+icon('arrow')+'</button>','guide');return}
+     const wasMap=onMap();
      if(id){stat=id;visible=true}
      else if(b.id==='pToggleChart')visible=!visible;
      else return;
-     savePref('usageChart',visible?'open':'closed');drawTrend();
+     savePref('usageChart',visible?'open':'closed');
+     if(wasMap!==onMap()){
+       dayOnly=false;render(true);
+       host.querySelector('[data-stat="'+id+'"]')?.focus({preventScroll:true});
+     }else drawTrend();
    });
    for(const ev of ['pointerover','focusin'])host.addEventListener(ev,e=>{
-     const b=e.target.closest('[data-bin]');if(b)usageChart.tip(b,view,stat);
+     const b=e.target.closest('[data-bin]');if(b)usageChart.tip(b,view,stat,reverse);
    });
    for(const ev of ['pointerout','focusout'])host.addEventListener(ev,e=>{if(e.target.closest('[data-bin]'))closeTip()});
    resize=new ResizeObserver(()=>{
      if(measured?.plot.isConnected&&measured.plot.clientWidth)measured.layout();
-     const selected=$('pGrid')?.querySelector('[aria-pressed=true]');if(selected)keepVisible(selected);
+     if($('pGrid'))fitCalendar();
    });
  }
  function controls(models,catalog){
    const p=current(),canRoll=catalog.recent?.updated===data.meta.updated;
    if(!canRoll&&p.scope==='24h')p.scope='today';
-   const time=Object.entries(ranges).filter(([id])=>id!=='24h'||canRoll).map(([id,title])=>
+   const time=Object.entries(ranges).filter(([id])=>(id!=='24h'||canRoll)&&(reverse||!['picked','calendar'].includes(id))).map(([id,title])=>
      option(id,id==='picked'?dateLabel(day)+' 当日':title)).join('');
    const projects=M.pickerOrder(summary.list,today,projectOrder);
    const project=`<label class="control pSelector" title="项目 · ${orders.find(o=>o[0]===projectOrder)[1]}">${icon('folder')}
     <select id="pSelect" aria-label="查看项目">${option('all','全部项目')+projects.map(x=>option(x.key,x.name)).join('')}</select></label>`;
    const model=`<label class="control pSelector" title="筛选模型">${icon('layers')}<select id="pModel" aria-label="查看模型">${option('','全部模型')+models.map(m=>option(m.model,modelName(m.model))).join('')}</select></label>`;
    const custom=p.scope==='custom'?`<div class="pDates"><input type="date" id="pFrom" aria-label="开始日期" max="${today}"><span>至</span><input type="date" id="pTo" aria-label="截止日期" max="${today}"></div>`:'';
-   const reset=key!=='all'||modelKey||p.scope!==(reverse?'all':'7');
+   const reset=key!=='all'||modelKey||(!onMap()&&p.scope!==(reverse?'all':'7'));
    const share=weekUsage.read(focus.key);
    weekTitle=accountLabel+' · 今日在本轮 '+(share.n==null?'暂无数据':num(share.n)+' Token')+' · '+(weekUsage.ready?'满周估算 '+tok(weekUsage.full)+' Token · '+quality(list()[0]):'样本不足');
-   const week=p.scope==='today'?'<button id="pQuota" class="pQuota" title="'+esc(weekTitle)+'">今日占周额度 '+weekLine(focus.key)+icon('info')+'</button>':'';
-   $('projectTools').innerHTML=`<label class="control">${icon('calendar')}<select id="pTime" aria-label="用量时间范围">${time}</select></label>${custom}
+   const week=!onMap()&&p.scope==='today'?'<button id="pQuota" class="pQuota" title="'+esc(weekTitle)+'">今日占周额度 '+weekLine(focus.key)+icon('info')+'</button>':'';
+   const dates=onMap()?`<span class="mapPeriod">${icon('calendar')}${chart.start} – ${chart.stop}</span>`:
+     `<label class="control">${icon('calendar')}<select id="pTime" aria-label="用量时间范围">${time}</select></label>${custom}`;
+   $('projectTools').innerHTML=`${dates}
     <span class="divider"></span>${reverse?model+project:project+model}
     ${reset?'<button class="iconbtn" id="pReset" aria-label="重置筛选" title="重置筛选">'+icon('reset')+'</button>':''}
     <span class="pScopeLabel" title="本机已登记项目，包含全部账号。仅周额度占比按所选账号计算">本机 · 全账号</span>${week}`;
-   $('pTime').value=p.scope;$('pSelect').value=key;$('pModel').value=modelKey;
+   if($('pTime'))$('pTime').value=p.scope;
+   $('pSelect').value=key;$('pModel').value=modelKey;
    $('pSelect').title=(key==='all'?'全部项目':focus.name)+' · '+orders.find(o=>o[0]===projectOrder)[1];
    if($('pFrom')){$('pFrom').value=p.from;$('pTo').value=p.to}
    if($('pQuota'))$('pQuota').onclick=()=>modal('今日占周额度','<p>'+esc(weekTitle)+'</p><p>按筛选设置中的账号估算，重置前的用量不计入。项目总量仍含全部本机账号。</p>','guide');
@@ -155,6 +170,7 @@ const projectPage=(()=>{
  function drawTrend(){
    closeTip();resize.disconnect();
    measured=usageChart.draw(view,stat,reverse,visible);
+   if(visible&&onMap())heat($('pPlot'));
    if(measured)resize.observe(measured.plot);
    if($('pScroller'))resize.observe($('pScroller'));
  }
@@ -187,8 +203,12 @@ const projectPage=(()=>{
    if(/^\d{4}$/.test(period)&&!years.includes(period))period='half';
    chart=M.calendar(focus.days,today,period);
    if(!day||day<chart.start||day>chart.stop||day===priorDay&&p.scope!=='picked')day=chart.stop;
+   // Migrate the old shared heatmap scopes to an equivalent trend date range once.
+   if(!reverse&&(p.scope==='picked'||p.scope==='calendar')){
+     p.from=p.scope==='picked'?day:chart.start;p.to=p.scope==='picked'?day:chart.stop;p.scope='custom';remember();
+   }
    controls(models,d);
-   const periodRange=usageView.range(p.scope,today,dates[0],{...chart,from:p.from,to:p.to,picked:day});
+   const periodRange=usageView.range(onMap()?'calendar':p.scope,today,dates[0],{...chart,from:p.from,to:p.to,picked:day});
    view=usageView.analyze(summary,d,periodRange,{updated:data.meta.updated,project:key,include,incomplete:!!(data.meta.errors||data.meta.skipped||!data.meta.files)});
    if(!view){host.innerHTML='<div class="panel empty">请检查日期范围，截止日不能晚于今天。</div>';return}
    if(stat==='usd'&&(!showCost||!reverse)||stat==='active'&&reverse&&showCost)stat='n';
@@ -198,30 +218,50 @@ const projectPage=(()=>{
    host.innerHTML='<div id="pContent">'+(alert?'<div class="notice">'+icon('info')+alert+'</div>':'')+
      usageChart.panel(view,stat,reverse,showCost,visible)+'<section id="pResult" class="panel tablePanel"></section></div>';
    drawTrend();
-   results.render({view,onHeat:()=>{p.scope='calendar';remember();render(true)},project:key,projectName:key==='all'?'全部项目':focus.name,model:modelKey,showCost,include,weekUsage,weekLine,scope:p.scope});
+   renderResults();
    if($('pDataScroll')){$('pDataScroll').scrollLeft=pos[0];$('pDataScroll').scrollTop=pos[1]}
  }
+ function renderResults(){
+   const scope=onMap()?(dayOnly?'picked':'calendar'):current().scope;
+   // Keep the map and its three totals on the full range, even while drilling into a single day.
+   const rows=onMap()&&dayOnly?usageView.analyze(summary,data.projects,usageView.range('picked',today,null,{picked:day}),
+     {updated:data.meta.updated,project:key,include}):view;
+   results.render({view:rows,byModel:reverse,onHeat:()=>{current().scope='calendar';remember();render(true)},project:key,
+     projectName:key==='all'?'全部项目':focus.name,model:modelKey,showCost,include,weekUsage,weekLine,scope});
+   if($('pTableScope'))$('pTableScope').textContent=dayOnly?'下方表格 · '+day:'下方表格 · 整个区间';
+   if(onMap()&&$('pAnalyzeRange'))$('pAnalyzeRange').hidden=!dayOnly;
+ }
  function heat(panel){
+   const top=onMap();
    panel.insertAdjacentHTML('beforeend',`<div class="pHeat">
-     <div class="between pHeatHead"><span id="pCaption">${chart.keys.length} 个活跃日 · ${fmt(chart.total)} Token</span>
+     <div class="between pHeatHead"><span id="pCaption">${chart.keys.length} 个活跃日${top?'':' · '+fmt(chart.total)+' Token'}</span>
        <div class="toolbar"><button id="pToday" class="btn">今天</button>
-         <label class="control">${icon('calendar')}<select id="pRange" aria-label="日历范围">${rangeOptions}</select></label></div>
+         <label class="control">${icon('calendar')}<select id="pRange" aria-label="日历范围">${rangeOptions}</select></label>
+         ${top?'<button id="pHeatExport" class="iconbtn" aria-label="导出热力图日期范围" title="导出热力图日期范围">'+icon('download')+'</button>':''}</div>
      </div>
      <div class="pHeatBody"><div class="pCells">
        <div id="pScroller"><div id="pGrid" class="pGrid ${chart.n>30?'pAnnual':''}"></div></div>
-       <div class="between pLegend"><button class="link" id="pAnalyzeRange">分析区间 ${icon('arrow')}</button>
+       <div class="between pLegend">${top?'<span id="pTableScope"></span>':''}<button class="link" id="pAnalyzeRange">${top?'查看整个区间':'分析区间'} ${icon('arrow')}</button>
        <span>少 ${[0,1,2,3,4].map(l=>'<i class="pLevel'+l+'"></i>').join('')} 多</span></div>
      </div><div id="pFocus"></div></div>
-     <div class="pDayActions toolbar"><button class="btn" id="pAnalyzeDay">查看当日用量</button><button class="btn" id="pRankProjects">当日项目排名</button></div>
+     <div class="pDayActions toolbar"><button class="btn" id="pAnalyzeDay">查看当日明细</button><button class="btn" id="pRankProjects">当日项目排名</button></div>
    </div>`);
    $('pRange').value=period;
-   $('pRange').onchange=e=>{period=e.target.value;day='';remember();render(true)};
-   $('pToday').onclick=()=>{period='half';day=today;remember();render(true)};
-   $('pAnalyzeRange').onclick=()=>chooseRange('calendar');
-   $('pAnalyzeDay').onclick=()=>chooseRange('picked');
+   $('pRange').onchange=e=>{period=e.target.value;day='';dayOnly=false;remember();render(true)};
+   $('pToday').onclick=()=>{if(today>chart.stop||today<chart.start)period='half';day=today;dayOnly=top;remember();render(true)};
+   $('pAnalyzeRange').onclick=()=>{
+     if(!top)return chooseRange('calendar');
+     dayOnly=false;renderResults();
+   };
+   $('pAnalyzeDay').onclick=()=>{
+     if(!top)return chooseRange('picked');
+     dayOnly=true;results.reset('detail');renderResults();
+     $('pResult').scrollIntoView({block:'nearest'});
+   };
    $('pRankProjects').onclick=()=>{mode='picked';query='';archive()};
-   $('pExport').disabled=!chart.keys.length;
-   $('pExport').onclick=()=>{
+   const exporter=$(top?'pHeatExport':'pExport');
+   exporter.disabled=!chart.keys.length;
+   exporter.onclick=()=>{
      const rows=[['项目名称','模型','日期','当日Token','含推断工作树']];
      if(showCost)rows[0].push('API等值（元）','未定价Token','美元兑人民币汇率');
      for(const c of chart.cells.filter(x=>x.valid)){
@@ -232,8 +272,24 @@ const projectPage=(()=>{
      }
      return saveCsv(rows,'项目热力图');
    };
-   drawCalendar();detail();keepVisible($('pGrid').querySelector('[aria-pressed=true]'));
+   drawCalendar();detail();fitCalendar();
+   if(top){
+     $('pTableScope').textContent=dayOnly?'下方表格 · '+day:'下方表格 · 整个区间';
+     $('pAnalyzeRange').hidden=!dayOnly;
+   }
    resize.observe($('pScroller'));
+ }
+ function fitCalendar(){
+   const grid=$('pGrid');
+   if(onMap()){
+     const space=$('pScroller').clientWidth-34;
+     const gap=Math.max(2,Math.min(5,Math.round(space/chart.n*.16)));
+     const max=innerHeight<720?17:innerHeight<880?21:25;
+     const side=Math.max(12,Math.min(max,Math.round(space/chart.n)-gap));
+     grid.style.setProperty('--day-size',side+'px');
+     grid.style.setProperty('--heat-gap',gap+'px');
+   }
+   keepVisible(grid.querySelector('[aria-pressed=true]'));
  }
  function keepVisible(cell){
    if(!cell)return;
@@ -244,13 +300,14 @@ const projectPage=(()=>{
    if(!d)return;
    day=d;
    if(rank)mode='picked';
-   if(current().scope==='picked'){remember();render();return}
+   if(!onMap()&&current().scope==='picked'){remember();render();return}
    const grid=$('pGrid');
    grid.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
    const cell=grid.querySelector('[data-day="'+day+'"]');
    cell?.setAttribute('aria-pressed','true');
    keepVisible(cell);
    detail();
+   if(onMap()){dayOnly=true;remember();renderResults()}
  }
  function drawCalendar(){
    let html='<div class="pWeekdays">'+['一','','三','','五','','日'].map(v=>'<span>'+v+'</span>').join('')+'</div>';
@@ -355,7 +412,10 @@ const projectPage=(()=>{
      const row=e.target.closest('[data-pkey]');if(!row)return;
      if(e.target.dataset.peak){day=e.target.dataset.peak;period=day.slice(0,4);mode='picked'}
      $('modal').close();
-     current().project=row.dataset.pkey;current().scope='calendar';results.reset('heat');remember();render(true);
+     current().project=row.dataset.pkey;
+     if(reverse){current().scope='calendar';results.reset('heat')}
+     else{stat='heat';visible=true;dayOnly=!!e.target.dataset.peak;results.reset('model')}
+     remember();render(true);
    };
  }
  function quotaFields(key,model=''){

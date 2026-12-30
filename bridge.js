@@ -19,6 +19,7 @@
    }):null,
    signals:(op,id)=>invoke('signals',op,id),onSignals:h=>handlers.signals=h,
    options:(name,val)=>invoke('opts',name,val),changed:h=>handlers.info=h,
+   preview:style=>invoke('preview',style),
    fold:()=>invoke('fold'),select:(...args)=>invoke('select',...args),
    tab:show=>invoke('tab',show),command:h=>handlers.command=h,
    read:(force,known)=>invoke('read',!!force,known),save:csv=>invoke('save',csv)
@@ -153,14 +154,26 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
    select('pTime','all');
    expect(document.querySelector('[data-stat=n] .big').textContent==='1,440','all project tokens');
    document.querySelector('.pDrill').click();
-   for(const id of ['requests','cache','active','n']){
+   const stats=Array.from(document.querySelectorAll('[data-stat]')).map(el=>el.dataset.stat);
+   expect(stats.join()==='n,requests,cache,heat'&&!document.querySelector('[data-view=heat]'),'project metric and heat tabs');
+   for(const id of ['requests','cache','n']){
      document.querySelector('[data-stat="'+id+'"]').click();
      expect(document.querySelector('#pPlot .bar'),'trend '+id);
+     const point=document.querySelector('#pPlot .bar:last-child');
+     point.dispatchEvent(new Event('pointerover',{bubbles:true}));
+     const tip=document.getElementById('tip').textContent.split('\n');
+     expect(tip.length===2&&tip[1].includes({requests:'次请求',cache:'%',n:'Token'}[id]),'single metric tooltip '+id);
+     expect(!!document.querySelector('.cacheCurve')===(id==='cache'),'cache line only');
    }
    select('pTime','24h');
    expect(document.querySelectorAll('#pPlot .bar').length===24,'24 hourly positions');
    openTab('detail');expect(await document.getElementById('pExport').onclick(),'usage CSV');
-   openTab('heat');document.querySelector('.pRank').click();
+   const priorProject=document.getElementById('pSelect').value;
+   document.querySelector('[data-stat=heat]').click();
+   expect(document.querySelector('#pPlot .pHeat')&&!document.querySelector('#pPlot .bar')&&document.querySelectorAll('#pTabs button').length===3,'independent heatmap');
+   document.querySelector('.pRank').click();
+   expect(document.getElementById('pTableScope').textContent.includes(document.querySelector('.pDay[aria-pressed=true]').dataset.day),'date filters the table');
+   expect(await document.getElementById('pHeatExport').onclick(),'heatmap CSV');
    function checkCalendar(count){
      const grid=document.querySelector('#pGrid');
      const days=Array.from(grid.querySelectorAll('.pDay'));
@@ -181,8 +194,11 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
    const range=document.getElementById('pRange');
    range.value='year';range.dispatchEvent(new Event('change'));
    checkCalendar(365);
+   range.value='half';range.dispatchEvent(new Event('change'));
    click('pToday');checkCalendar(182);
    await log('calendar grid verified, 26 weeks and 365 days');
+   document.querySelector('[data-stat=n]').click();
+   expect(document.getElementById('pTime').value==='24h'&&document.getElementById('pSelect').value===priorProject&&document.querySelectorAll('#pPlot .bar').length===24,'restore trend after heatmap');
    select('pTime','today');expect(document.querySelector('#pQuota').textContent.includes('今日占周额度'),'weekly share');
    select('pTime','all');openTab('model');click('filterSettings');click('pCostToggle');click('closeFilters');
    expect(document.querySelector('.pField-usd').textContent==='¥0.10','price');

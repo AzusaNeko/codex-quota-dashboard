@@ -39,11 +39,15 @@ struct State {
     requested: Mutex<Option<String>>,
     info: Mutex<Value>,
     bar: Mutex<Value>,
+    preview: Mutex<Option<Value>>,
+    #[cfg(target_os = "macos")]
+    blur_active: AtomicBool,
     layout: Mutex<Value>,
     dir: PathBuf,
     engine: PathBuf,
     migration: Value,
     smoke: bool,
+    interactive_test: bool,
 }
 fn read(path: &Path) -> Value {
     fs::read(path)
@@ -167,6 +171,53 @@ fn service(app: &AppHandle) -> std::io::Result<()> {
     );
     Ok(())
 }
+// Both preview and saved preferences use the real strip. A preview never changes
+// the saved preference, the pin setting or the dashboard lifecycle.
+fn render_strip(a: &AppHandle, mut data: Value) {
+    let state = a.state::<State>();
+    if let Some(style) = state.preview.lock().unwrap().clone() {
+        data["appearance"] = style;
+    }
+    #[cfg(windows)]
+    widget::update(a, data, false);
+    #[cfg(target_os = "macos")]
+    {
+        use tauri::window::{Effect, EffectState, EffectsBuilder};
+        let style = &data["appearance"];
+        let blur = style["blur"] == true
+            && !matches!(style["mode"].as_str(), Some("clear" | "solid"))
+            && (1..100).contains(&style["opacity"].as_i64().unwrap_or(75));
+        if state.blur_active.swap(blur, SeqCst) != blur {
+            if let Some(w) = a.get_window("bar") {
+                let effect = blur.then(|| {
+                    EffectsBuilder::new()
+                        .effect(Effect::Popover)
+                        .state(EffectState::Active)
+                        .radius(12.)
+                        .build()
+                });
+                let _ = w.set_effects(effect);
+            }
+        }
+        post(a, "bar", "bar", &data);
+    }
+}
+fn preview_strip(a: &AppHandle, style: Option<Value>) {
+    let state = a.state::<State>();
+    let Some(bar) = a.get_window("bar") else { return };
+    let open = a.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false));
+    let show = style.is_some() && open;
+    *state.preview.lock().unwrap() = style.filter(|_| open);
+    let payload = state.bar.lock().unwrap().clone();
+    render_strip(a, payload);
+    if show {
+        if !bar.is_visible().unwrap_or(true) {
+            let _ = bar.show();
+        }
+    } else if open {
+        let _ = bar.hide();
+    }
+}
 fn receive(a: &AppHandle, msg: &Value) {
     let s = a.state::<State>();
     let data = &msg["data"];
@@ -176,10 +227,7 @@ fn receive(a: &AppHandle, msg: &Value) {
             if let Some(tray) = a.tray_by_id("quota") {
                 let _ = tray.set_tooltip(data["tip"].as_str());
             }
-            #[cfg(windows)]
-            widget::update(a, data.clone(), false);
-            #[cfg(target_os = "macos")]
-            post(a, "bar", "bar", data);
+            render_strip(a, data.clone());
         }
         "info" => {
             let prev = std::mem::replace(&mut *s.info.lock().unwrap(), data.clone());
@@ -317,6 +365,10 @@ fn remember_dashboard(a: &AppHandle, w: &tauri::WebviewWindow) {
 }
 fn fold(a: &AppHandle, minimize: bool) {
     let s = a.state::<State>();
+    if s.preview.lock().unwrap().take().is_some() {
+        let data = s.bar.lock().unwrap().clone();
+        render_strip(a, data);
+    }
     *s.requested.lock().unwrap() = None;
     s.hidden.store(minimize, SeqCst);
     let epoch = s.epoch.fetch_add(1, SeqCst) + 1;
@@ -397,7 +449,7 @@ fn expand(app: &AppHandle, cmd: &str) {
             .unwrap_or(LogicalSize::new(1410., 930.));
         let init = format!(
             "window.__quotaMigration={};window.__quotaTest={};",
-            state.migration, state.smoke
+            state.migration, state.smoke && !state.interactive_test
         );
         let mut builder =
             WebviewWindowBuilder::new(&a, "main", WebviewUrl::App("index.html".into()))
@@ -555,7 +607,9 @@ fn action(a: &AppHandle, id: &str) {
     }
 }
 fn write_csv(a: &AppHandle, csv: &str) -> bool {
-    let name = if csv.starts_with("\u{feff}\"项目名称\",\"所选模型\"") {
+    let name = if csv.starts_with("\u{feff}\"项目名称\",\"模型\",\"日期\",\"当日Token\"") {
+        "项目热力图"
+    } else if csv.starts_with("\u{feff}\"项目名称\",\"所选模型\"") {
         "项目分布"
     } else if csv.starts_with("\u{feff}\"项目名称\",\"模型\"") {
         "模型对比"
@@ -636,6 +690,15 @@ async fn ui(window: tauri::WebviewWindow, op: String, args: Vec<Value>) -> Resul
     }
     match op.as_str(){
   "ready"=>{show_ready(&a);log_test(&a,"dashboard ready");}
+  "preview"=>{
+    let style=args.first().filter(|v| v.is_object()).cloned();
+    let app=a.clone();
+    a.run_on_main_thread(move||preview_strip(&app,style)).map_err(|e|e.to_string())?;
+    #[cfg(windows)]
+    if !widget::allows_transparency(){
+      return Ok(json!("系统已关闭透明效果或启用了高对比度，当前使用纯色背景。"));
+    }
+  }
   "fold"=>{let _=send(&a,"opts",json!(["pinned",true]),0);fold(&a,false);}
   "site"=>{if matches!(name.as_str(),"https://developers.openai.com/api/docs/pricing"|"https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits"){let _=open::that_detached(name);}}
   "select"|"tab"=>{send(&a,&op,json!(args),0)?;}
@@ -701,6 +764,9 @@ async fn ui(window: tauri::WebviewWindow, op: String, args: Vec<Value>) -> Resul
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let a = app.handle().clone();
     let smoke = std::env::args().any(|x| x == "--self-test");
+    // Manual acceptance uses the same isolated, offline fixture and never
+    // forwards a launch to the user's normal single-instance application.
+    let interactive_test = smoke && std::env::args().any(|x| x == "--interactive");
     let exe = std::env::current_exe()?;
     let folder = exe.parent().unwrap();
     let dir = if smoke {
@@ -742,6 +808,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         dir,
         engine,
         smoke,
+        interactive_test,
         migration,
         layout: Mutex::new(layout),
         info: Mutex::new(start_info),
@@ -786,6 +853,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .focusable(false)
         .always_on_top(true)
         .decorations(false)
+        .no_redirection_bitmap(true)
         .shadow(false)
         .skip_taskbar(true)
         .resizable(false)
@@ -825,14 +893,14 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         WindowEvent::ScaleFactorChanged { .. } => position(&handle, false),
         _ => {}
     });
-    if !smoke {
+    if !smoke || interactive_test {
         bar.show()?;
         if !bar.is_visible().unwrap_or(true) {
             bar.show()?;
         }
     }
     service(&a)?;
-    if smoke {
+    if smoke && !interactive_test {
         log_test(&a, "native widget ready");
         thread::spawn(move || {
             for _ in 0..300 {

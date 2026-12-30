@@ -1,35 +1,40 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'"><title>Codex 额度悬浮条</title>
 <style>
-:root{color-scheme:light dark;--surface:#fff;--control:#f6f6f8;--line:#dcdde2;--text:#18181b;--label:#52525b;--accent:#0e7490;--warn:#a35908;--alert:#ffedcf}
-@media(prefers-color-scheme:dark){
- :root{--surface:#202124;--control:#2b2c30;--line:#424349;--text:#f5f5f6;--label:#c0c1c9;--accent:#60d7e9;--warn:#fbbf62;--alert:#513617}
-}
+:root{color-scheme:light dark;--surface:252,253,255;--text:#151921;--label:#424957;--accent:#086d82;--warn:#9b5003;--line:rgba(24,29,35,.14);--hover:rgba(14,20,29,.1);--press:rgba(14,20,29,.2);--opacity:.75;--halo:none}
+:root.dark{--surface:25,29,38;--text:#fafbfd;--label:#d7deea;--accent:#76e3eb;--warn:#ffd180;--line:rgba(255,255,255,.16);--hover:rgba(255,255,255,.12);--press:rgba(255,255,255,.21)}
+:root.thin{--halo:0 0 2px #fff,0 1px 2px #fff}
+:root.thin.dark{--halo:0 0 2px #101318,0 1px 2px #101318}
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;color:var(--text);user-select:none;font:13px/1.22 -apple-system,"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
-#strip{height:100%;display:grid;grid-template-columns:1fr 1fr 1.08fr .86fr 1.17fr 38px;background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden;align-items:center;cursor:grab;touch-action:none}
-#strip.withFeed{grid-template-columns:1fr 1fr 1.08fr .86fr 1.17fr 1.1fr 38px}
+#strip{height:100%;display:grid;grid-template-columns:1.02fr 1fr 1.12fr .89fr 1.25fr 39px;background:rgba(var(--surface),var(--opacity));border-radius:12px;overflow:hidden;align-items:center;cursor:grab;touch-action:none;text-shadow:var(--halo)}
+#strip.withFeed{grid-template-columns:1.02fr 1fr 1.11fr .89fr 1.18fr 1.08fr 39px}
 #strip.grab{cursor:grabbing}
-svg{flex:none;height:20px;width:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-.cell{position:relative;min-width:0;height:100%;display:flex;gap:8px;align-items:center;padding:0 9px;white-space:nowrap}
-.cell:after{content:"";position:absolute;right:0;top:9px;bottom:9px;width:1px;background:var(--line)}
+svg{flex:none;height:20px;width:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.thin svg{filter:drop-shadow(0 1px 1px white)}.dark.thin svg{filter:drop-shadow(0 1px 1px #101318)}
+.cell{position:relative;min-width:0;height:100%;display:flex;gap:7px;align-items:center;padding:0 7px 0 10px;white-space:nowrap}
+.cell:after{content:"";position:absolute;right:0;top:10px;bottom:10px;width:1px;background:var(--line)}
 .cell>div{min-width:0}
 .cell svg,.cell small{color:var(--label)}
-.cell b,.cell small{display:block;text-align:left;line-height:1.42;overflow:hidden;text-overflow:ellipsis}
-.cell b{font-weight:600;font-size:15px}.cell small{font-size:12px}
+.cell b,.cell small{display:block;text-align:left;line-height:1.4;overflow:hidden;text-overflow:ellipsis}
+.cell b{font-weight:600;font-size:16px}.cell small{font-size:12px}
 #plan,#plan svg{color:var(--accent)}
-#plan:before{content:"";position:absolute;bottom:0;left:0;width:var(--left,0%);height:2px;background:currentColor}
+#plan:before{content:"";position:absolute;bottom:1px;left:10px;width:calc((100% - 20px)*var(--remaining,0));height:2px;background:currentColor;border-radius:2px}
 #plan.warn,#plan.warn svg,.cell.warn b,#signal.planned b{color:var(--warn)}
-#signal.planned{background:var(--alert)}
-button{color:inherit;background:none;font:inherit;cursor:pointer;outline-offset:-3px;border:0;padding:0}
-button:hover,button:focus-visible{background:var(--control)}
-aside{height:100%;display:flex;flex-direction:column;align-items:stretch;background:var(--control);border-left:1px solid var(--line)}
-aside button{flex:1;display:grid;place-items:center;color:var(--label)}
-aside button+button{border-top:1px solid var(--line)}
-aside svg{width:14px;height:14px;stroke-width:2}
-aside button:hover,aside button:focus-visible{background:var(--line);color:var(--text)}
+button{color:inherit;background:none;font:inherit;cursor:pointer;outline-offset:-3px;border:0;padding:0;text-shadow:inherit}
+button:hover,button:focus-visible{background:var(--hover)}
+aside{height:100%;display:flex;flex-direction:column;align-items:stretch}
+aside button{flex:1;display:grid;place-items:center;color:var(--label);margin:2px 4px;border-radius:6px}
+aside svg{width:14px;height:14px;stroke-width:1.9}
+aside button:hover,aside button:focus-visible{color:var(--text)}
+button:active,aside button:active{background:var(--press)}
 #signal[hidden]{display:none}
 @media(max-height:48px){
- .cell{padding-inline:7px}.cell svg{display:none}.cell b{font-size:13px}.cell small{font-size:11px}
+ #strip{border-radius:10px}.cell{padding-inline:7px}.cell svg{display:none}.cell b{font-size:13px}.cell small{font-size:11px}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
+ #strip{background:Canvas;color:CanvasText;text-shadow:none}
+ #strip .cell,#strip svg,#strip small,#strip button{color:CanvasText;filter:none}
+ #strip .warn b{color:LinkText}
 }
 </style></head><body>
 <div id="strip" title="拖动调整位置 · 双击打开看板 · 右键设置">

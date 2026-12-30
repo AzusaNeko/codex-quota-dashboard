@@ -5,8 +5,8 @@ function build(desktop=false){
  const styles=['dashboard.css','charts.css','tables.css','project.css','comparison.css','calendar.css'];
  const scripts=['ledger-view.cjs','dashboard.js','charts.js','tables.js','comparison.cjs','comparison-ui.js','project-math.cjs','usage-view.cjs','usage-chart.js','usage-table.js','project-ui.js','calendar.js'];
  if(desktop){
-   styles.push('signals.css','titlebar.css');
-   scripts.push('desktop-controls.js','signals-ui.js');
+   styles.push('signals.css','titlebar.css','appearance.css');
+   scripts.push('appearance.js','desktop-controls.js','signals-ui.js');
  }
  const runtime=desktop
    ? 'const readState=force=>window.quotaDesktop.read(force,data?.meta.updated);'

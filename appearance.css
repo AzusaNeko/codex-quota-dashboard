@@ -1,0 +1,10 @@
+.stripSettings{border-block:1px solid var(--rule);padding:13px 0 10px;margin:12px 0}
+.overlay[data-view=settings] .stripSettings h3{margin:0}
+.stripSettings select{height:30px;min-width:154px}
+#stylePreview{font-size:13px;color:var(--accent)}
+.stripSlider{display:flex;gap:12px;align-items:center;flex-wrap:nowrap}
+#stripOpacity{width:clamp(124px,27vw,215px);height:22px;padding:0;border:0;accent-color:var(--teal);cursor:pointer}
+#stripOpacity:disabled{cursor:default}
+#opacityValue{width:40px;color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
+#styleHint{min-height:19px}
+@media(max-width:500px){.stripSlider{gap:3px}#stripOpacity{width:110px}}

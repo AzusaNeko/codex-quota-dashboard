@@ -83,6 +83,7 @@ function setOptions(info){
  optsButton.title=info.stage==='ready'?'有新版可用':'设置与更新';
  $('fold').setAttribute('aria-label',$('fold').title);
  if(!$('updateState'))return;
+ stripAppearance.sync(info.appearance);
  $('pinOption').checked=info.pinned;
  $('compactOption').checked=info.compact;
  $('startup').checked=info.startup;
@@ -111,6 +112,7 @@ function openUpdates(){
   '<label class="between line">紧凑模式<input type="checkbox" id="compactOption"></label>'+
   '<div class="between"><button class="link" id="resetPosition">恢复默认位置</button><button class="btn" id="showBar">显示悬浮条</button></div>'+
   '<small id="positionStatus" role="status">重启后默认置顶。</small></section>'+
+  stripAppearance.markup+
   '<h3>数据同步与提醒</h3>'+
   '<label class="between line">官方额度同步<input type="checkbox" id="liveMode" class="settingCheck"></label>'+
   '<label class="between line">低额度提醒 · 20%、10%、5%<input type="checkbox" id="warningMode" class="settingCheck"></label>'+
@@ -125,6 +127,7 @@ function openUpdates(){
   '<div class="plotdetail"><div id="updateState" role="status"></div></div>'+
   '<div class="between"><button id="repo" class="link">查看 GitHub 源码</button><button class="btn primary" id="updateAction">检查更新</button></div>'+
   '<details class="privacy"><summary>数据与隐私</summary><p>额度由 Codex CLI 向 OpenAI 查询。更新从 GitHub 下载，不上传用量、会话或密钥。关闭自动更新后仍可手动检查。</p></details>','settings');
+ stripAppearance.bind();
  if(optionsState)setOptions(optionsState);
  $('pinOption').onchange=e=>changeOption('pinned',e.target.checked);
  $('compactOption').onchange=e=>changeOption('compact',e.target.checked);

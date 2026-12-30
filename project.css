@@ -1,4 +1,38 @@
 #projectTools{flex:1 1 auto;gap:9px;max-width:100%}
+.mapPeriod{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;color:var(--text);font-size:13px;padding-inline:2px}
+.heatChoice .metric{height:1.3em;font-size:clamp(26px,2.05vw,30px);justify-content:center}
+.heatChoice svg{width:32px;height:32px;overflow:visible}
+.heatChoice .pLevel0{fill:#e2e8eb}.heatChoice .pLevel1{fill:#aee6ee}
+.heatChoice .pLevel2{fill:#65c9d8}.heatChoice .pLevel3{fill:#1babc6}.heatChoice .pLevel4{fill:#087d99}
+.heatChoice:has([aria-pressed=true]) .metricLabel{color:var(--ink)}
+.cacheCurve{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;fill:none;stroke:var(--teal);stroke-width:2;stroke-linejoin:round}
+.cachePoint{position:absolute;width:8px;height:8px;transform:translateY(50%);border:1.5px solid white;border-radius:50%;background:var(--teal);pointer-events:none}
+.bar:is(:hover,:focus-visible) .cachePoint{background:var(--accent);box-shadow:0 0 0 3px #0891b224}
+#pPlot .pHeat{border-top:0;padding-top:15px}
+#pPlot .pHeatBody{align-items:center}
+#pPlot #pScroller{overflow-y:hidden}
+#pPlot .pGrid{grid-auto-columns:minmax(10px,1fr)}
+#pPlot .pCells{justify-content:flex-start}
+#pPlot .pDay{border-radius:3px}
+#pPlot .pLegend{justify-content:flex-start;gap:6px 12px}
+#pPlot .pLegend>span:last-child{margin-left:auto}
+#pPlot #pAnalyzeRange{color:var(--accent)}
+#pPlot .pDayActions{margin-top:7px}
+#pPlot .pDayActions button{height:29px;font-size:12px}
+#pPlot .pDailyParts{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;margin:6px 0 9px}
+#pPlot .pDailyParts .between{display:grid;gap:0;color:var(--muted);overflow-wrap:anywhere}
+#pPlot .pDailyParts b{font-weight:600}
+#pPlot .pRank{padding-block:4px}
+@media(max-height:790px){
+ #pPlot .pHeat{padding-block:12px 10px}
+ #pPlot .pHeatBody{margin-top:7px}
+ #pPlot .pDayActions{margin-top:4px}
+ #pPlot .pRank{padding-block:3px}
+ #pPlot .pRankTitle{padding:6px 0 3px}
+}
+@media(max-width:950px){.heatChoice .metric{font-size:24px}}
+@media(min-width:780px) and (max-width:880px){body:not(.compactRail) .heatChoice .metric{font-size:22px}}
+@media(max-width:540px){.mapPeriod{width:100%}#pPlot .pHeatHead{gap:6px}#pPlot .pDayActions{justify-content:flex-start}}
 #projectTools .control{max-width:100%}
 #projectTools .divider{margin:0 2px}
 #projectTools select{font-size:14px}

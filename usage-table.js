@@ -163,7 +163,7 @@ function createUsageTable(onDrill,openHeat,quotaFields,quotaColumns){
  function render(context){
    close();ctx=context;
    const panel=$('pResult');
-   const tabs=Object.entries(labels).map(([k,name])=>'<button data-view="'+k+'" aria-pressed="'+(tab===k)+'">'+
+   const tabs=Object.entries(labels).filter(([k])=>k!=='heat'||ctx.byModel).map(([k,name])=>'<button data-view="'+k+'" aria-pressed="'+(tab===k)+'">'+
      (k==='heat'?icon('calendar'):'')+name+(k==='heat'?'':'<span class="count">'+num(ctx.view.getRows(k).length)+'</span>')+'</button>').join('');
    const controls=[['filter','筛选'],['sort','排序'],['columns','列管理']].map(([k,name])=>
      '<button class="iconbtn" aria-expanded="false" title="'+name+'" aria-label="'+name+'" data-usage-tool="'+k+'">'+icon(k)+'</button>').join('');

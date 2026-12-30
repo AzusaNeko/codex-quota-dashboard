@@ -1,5 +1,24 @@
 //! The always-on Windows strip uses a native Tauri window and GDI, without a WebView.
 use super::*;
+mod glass;
+use windows_sys::Win32::UI::{
+    Controls::WM_MOUSELEAVE,
+    Input::KeyboardAndMouse::{TrackMouseEvent, TRACKMOUSEEVENT, TME_LEAVE},
+};
+const REDRAW_STRIP: u32 = WM_APP + 109;
+pub fn allows_transparency() -> bool {
+    glass::allows_transparency()
+}
+unsafe fn repaint(h: HWND) {
+    if !VIEW.with(|v| std::mem::replace(&mut v.borrow_mut().pending, true)) {
+        PostMessageW(h, REDRAW_STRIP, 0, 0);
+    }
+}
+fn hit_control(w: i32, h: i32, x: i32, y: i32) -> u8 {
+    let left = w - (h as f64 / 54. * 39.).round() as i32;
+    if x < left || x >= w || y < 0 || y >= h { 0 } else if y < h / 2 { 1 } else { 2 }
+}
+
 use std::{
     cell::RefCell,
     ptr::{null, null_mut},
@@ -26,6 +45,8 @@ struct Drag {
 #[derive(Default)]
 struct Display {
     dark: bool,
+    hover: u8,
+    pending: bool,
     payload: Value,
     flash: Option<Instant>,
     down: Option<Drag>,
@@ -44,8 +65,6 @@ fn dark_apps() -> bool {
 
 struct Palette {
     surface: u32,
-    control: u32,
-    rule: u32,
     label: u32,
     ink: u32,
     accent: u32,
@@ -55,13 +74,13 @@ struct Palette {
 fn palette(dark: bool) -> Palette {
     if dark {
         Palette {
-            surface: 0x202124, control: 0x2b2c30, rule: 0x424349,
+            surface: 0x202124,
             label: 0xc0c1c9, ink: 0xf5f5f6, accent: 0x60d7e9,
             warning: 0xfbbf62, alert: 0x513617,
         }
     } else {
         Palette {
-            surface: 0xffffff, control: 0xf6f6f8, rule: 0xdcdde2,
+            surface: 0xffffff,
             label: 0x52525b, ink: 0x18181b, accent: 0x0e7490,
             warning: 0xa35908, alert: 0xffedcf,
         }
@@ -147,6 +166,8 @@ pub fn install(app: &AppHandle, bar: &tauri::Window) -> std::io::Result<()> {
             return Err(std::io::Error::last_os_error());
         }
         remove_native_frame(h)?;
+        glass::install(h);
+        repaint(h);
     }
     Ok(())
 }
@@ -163,7 +184,8 @@ pub fn update(a: &AppHandle, v: Value, warning: bool) {
             if warning {
                 SetTimer(h.0, 50, 600, None);
             }
-            InvalidateRect(h.0, null(), 0);
+            glass::tooltip(h.0);
+            repaint(h.0);
         }
     }
 }
@@ -228,11 +250,6 @@ fn units(w: i32, h: i32, feed: bool) -> (Vec<i32>, f64, bool) {
         edges.push(stop * sum / weights.iter().sum::<i32>());
     }
     (edges, scale, compact)
-}
-unsafe fn fill(dc: HDC, r: RECT, color: u32) {
-    let brush = CreateSolidBrush(rgb(color));
-    FillRect(dc, &r, brush);
-    DeleteObject(brush);
 }
 unsafe fn stroke(dc: HDC, points: &[(i32, i32)]) {
     if points.is_empty() {
@@ -312,138 +329,6 @@ unsafe fn icon(dc: HDC, n: usize, x: i32, y: i32, s: f64, color: u32) {
     SelectObject(dc, old);
     DeleteObject(pen);
 }
-unsafe fn paint(hwnd: HWND, dc: HDC) {
-    let mut r = RECT::default();
-    GetClientRect(hwnd, &mut r);
-    let (w, h) = (r.right, r.bottom);
-    if !(10..=8192).contains(&w) || !(10..=512).contains(&h) {
-        return;
-    }
-    let (v, flash, colors) = VIEW.with(|cell| {
-        let d = cell.borrow();
-        (
-            d.payload.clone(),
-            d.flash
-                .is_some_and(|t| t.elapsed().as_millis() % 1200 < 600),
-            palette(d.dark),
-        )
-    });
-    let feed = v["cells"].as_array().is_some_and(|x| x.len() > 5);
-    let (edges, s, compact) = units(w, h, feed);
-    let p = |x: i32| (s * x as f64).round() as i32;
-    let mem = CreateCompatibleDC(dc);
-    let bmp = CreateCompatibleBitmap(dc, w, h);
-    let old = SelectObject(mem, bmp);
-    fill(mem, r, colors.surface);
-    SetBkMode(mem, TRANSPARENT as i32);
-    let font = |size: i32, weight: u32| {
-        CreateFontW(
-            -p(size),
-            0,
-            0,
-            0,
-            weight as i32,
-            0,
-            0,
-            0,
-            DEFAULT_CHARSET as u32,
-            0,
-            0,
-            CLEARTYPE_QUALITY as u32,
-            0,
-            wide("Microsoft YaHei UI").as_ptr(),
-        )
-    };
-    let small = font(if compact { 11 } else { 12 }, FW_NORMAL);
-    let large = font(if compact { 14 } else { 15 }, FW_SEMIBOLD);
-    let before = SelectObject(mem, small);
-    for (n, bounds) in edges.windows(2).enumerate() {
-        let (l, right) = (bounds[0], bounds[1]);
-        let glyph = n != 5 && !compact && right - l >= p(115);
-        let notice = n == 5 && v["signal"]["active"].is_object();
-        let warning = n == 0 && v["warn"] == true;
-        let edge = if warning { colors.warning } else { colors.accent };
-        if n == 0 && flash || notice {
-            fill(mem, rect(l, 0, right, h), colors.alert);
-        }
-        if glyph {
-            let glyph_color = if n == 0 { edge } else { colors.label };
-            icon(mem, n, l + p(10), h / 2 - p(10), s * 0.83, glyph_color);
-        }
-        let left = l + if glyph { p(37) } else { p(9) };
-        for j in 0..2 {
-            let val =
-                v["cells"][n][j]
-                    .as_str()
-                    .unwrap_or(if j == 0 { "Codex" } else { "正在读取" });
-            let low_sample = n == 2 && v["r"]["span"].as_u64().is_some_and(|n| n < 5);
-            let color = if j == 0 {
-                colors.label
-            } else if warning || low_sample || notice {
-                colors.warning
-            } else if n == 0 {
-                colors.accent
-            } else {
-                colors.ink
-            };
-            let mut area = if j == 0 {
-                rect(left, p(4), right - p(3), h / 2 - 1)
-            } else {
-                rect(left, h / 2 - p(2), right - p(3), h - p(3))
-            };
-            SetTextColor(mem, rgb(color));
-            SelectObject(mem, if j == 0 { small } else { large });
-            DrawTextW(
-                mem,
-                wide(val).as_ptr(),
-                -1,
-                &mut area,
-                DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS,
-            );
-        }
-        fill(mem, rect(right - 1, p(10), right, h - p(10)), colors.rule);
-        if n == 0 {
-            if let Some(pc) = v["r"]["pc"].as_f64() {
-                let stop = ((right - 2) as f64 * (1. - pc / 100.).clamp(0., 1.)).round() as i32;
-                fill(mem, rect(1, h - p(3), right, h - 1), colors.rule);
-                if stop > 0 {
-                    fill(mem, rect(1, h - p(3), 1 + stop, h - 1), edge);
-                }
-            }
-        }
-    }
-    let x = *edges.last().unwrap();
-    fill(mem, rect(x, 0, w, h), colors.control);
-    fill(mem, rect(x, 0, x + 1, h), colors.rule);
-    fill(mem, rect(x + p(6), h / 2, w - p(6), h / 2 + 1), colors.rule);
-    let pen = CreatePen(PS_SOLID, p(2).max(1), rgb(colors.label));
-    let oldpen = SelectObject(mem, pen);
-    for j in 0..2 {
-        let y = j * h / 2;
-        let cx = (w + x) / 2;
-        let cy = y + h / 4;
-        let d = p(5);
-        if j == 0 {
-            stroke(mem, &[(cx - d, cy), (cx + d, cy)])
-        } else {
-            stroke(mem, &[(cx - d, cy + d), (cx + d, cy - d)]);
-            stroke(mem, &[(cx, cy - d), (cx + d, cy - d), (cx + d, cy)]);
-            stroke(mem, &[(cx - d, cy), (cx - d, cy + d), (cx, cy + d)])
-        }
-    }
-    SelectObject(mem, oldpen);
-    DeleteObject(pen);
-    SelectObject(mem, before);
-    DeleteObject(small);
-    DeleteObject(large);
-    let border = CreateSolidBrush(rgb(colors.rule));
-    FrameRect(mem, &r, border);
-    DeleteObject(border);
-    BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
-    SelectObject(mem, old);
-    DeleteObject(bmp);
-    DeleteDC(mem);
-}
 unsafe extern "system" fn proc(
     h: HWND,
     msg: u32,
@@ -460,13 +345,6 @@ unsafe extern "system" fn proc(
             let change = &mut *(lp as *mut STYLESTRUCT);
             change.styleNew = strip_style(wp as i32, change.styleNew);
             return 0;
-        }
-        // A forced theme refresh can call DefWindowProcW(WM_NCACTIVATE)
-        // directly, bypassing this subclass. It requests the title while
-        // drawing. Queue a client repaint after that draw, without hiding
-        // the accessible title or adding a polling timer.
-        WM_GETTEXT if IsWindowVisible(h) != 0 => {
-            InvalidateRect(h, null(), 0);
         }
         WM_NCCALCSIZE | WM_NCPAINT => return 0,
         // Keep Tao's activation handling without repainting non-client pixels.
@@ -486,10 +364,11 @@ unsafe extern "system" fn proc(
         WM_SETTINGCHANGE if wp == SPI_SETWORKAREA as usize => {
             SetTimer(h, 51, 150, None);
         }
-        WM_THEMECHANGED | WM_SETTINGCHANGE => {
+        WM_THEMECHANGED | WM_SETTINGCHANGE | WM_DWMCOMPOSITIONCHANGED => {
+            glass::preferences();
             let dark = dark_apps();
             VIEW.with(|cell| cell.borrow_mut().dark = dark);
-            InvalidateRect(h, null(), 0);
+            repaint(h);
         }
         WM_TIMER if wp == 51 => {
             KillTimer(h, 51);
@@ -498,15 +377,22 @@ unsafe extern "system" fn proc(
             }
             return 0;
         }
+        REDRAW_STRIP => {
+            VIEW.with(|v| v.borrow_mut().pending = false);
+            glass::paint(h, null_mut(), false);
+            return 0;
+        }
         WM_PAINT => {
             let mut ps = PAINTSTRUCT::default();
             let dc = BeginPaint(h, &mut ps);
-            paint(h, dc);
+            if !glass::allows_transparency() {
+                glass::paint(h, dc, false);
+            }
             EndPaint(h, &ps);
             return 0;
         }
         WM_PRINTCLIENT => {
-            paint(h, wp as HDC);
+            glass::paint(h, wp as HDC, true);
             return 0;
         }
         WM_ERASEBKGND => return 1,
@@ -521,7 +407,7 @@ unsafe extern "system" fn proc(
             if done {
                 KillTimer(h, 50);
             }
-            InvalidateRect(h, null(), 0);
+            repaint(h);
             return 0;
         }
         WM_SIZE => {
@@ -530,10 +416,13 @@ unsafe extern "system" fn proc(
             if w > 8192 || hh > 512 {
                 SetTimer(h, 51, 100, None);
             } else if w > 0 && hh > 0 {
-                let region = CreateRoundRectRgn(0, 0, w + 1, hh + 1, hh / 3, hh / 3);
+                let diameter=(hh*24/54).max(2);
+                let region = CreateRoundRectRgn(0, 0, w + 1, hh + 1, diameter, diameter);
                 if SetWindowRgn(h, region, 1) == 0 {
                     DeleteObject(region);
                 }
+                glass::tooltip(h);
+                repaint(h);
             }
         }
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
@@ -557,9 +446,29 @@ unsafe extern "system" fn proc(
                 })
             });
             SetCapture(h);
+            repaint(h);
+            return 0;
+        }
+        WM_MOUSELEAVE => {
+            let was = VIEW.with(|v| std::mem::take(&mut v.borrow_mut().hover));
+            if was != 0 { repaint(h); }
             return 0;
         }
         WM_MOUSEMOVE => {
+            let mut area = RECT::default();
+            GetClientRect(h, &mut area);
+            let hover = hit_control(area.right, area.bottom, lp as i16 as i32, (lp >> 16) as i16 as i32);
+            let prior = VIEW.with(|v| std::mem::replace(&mut v.borrow_mut().hover, hover));
+            if prior != hover {
+                if hover != 0 {
+                    let mut tracking = TRACKMOUSEEVENT {
+                        cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                        dwFlags: TME_LEAVE, hwndTrack: h, dwHoverTime: 0,
+                    };
+                    TrackMouseEvent(&mut tracking);
+                }
+                repaint(h);
+            }
             if !dragging() {
                 return DefSubclassProc(h, msg, wp, lp);
             }
@@ -585,6 +494,7 @@ unsafe extern "system" fn proc(
         }
         WM_CAPTURECHANGED => {
             let down = VIEW.with(|c| c.borrow_mut().down.take());
+            repaint(h);
             if let Some(drag) = down.filter(|d| d.moved) {
                 move_drag(app, h, drag, true);
             }
@@ -596,6 +506,7 @@ unsafe extern "system" fn proc(
         WM_LBUTTONUP => {
             let down = VIEW.with(|c| c.borrow_mut().down.take());
             ReleaseCapture();
+            repaint(h);
             let Some(mut drag) = down else { return 0 };
             if drag.moved {
                 let mut now = POINT::default();
@@ -616,8 +527,11 @@ unsafe extern "system" fn proc(
                 let mut d = c.borrow_mut();
                 let feed = d.payload["cells"].as_array().is_some_and(|v| v.len() > 5);
                 let (edges, _, _) = units(r.right, r.bottom, feed);
-                if x >= *edges.last().unwrap() {
-                    return if y < r.bottom / 2 { "minimize" } else { "show" };
+                if x < 0 || y < 0 || x >= r.right || y >= r.bottom { return ""; }
+                match hit_control(r.right, r.bottom, x, y) {
+                    1 => return "minimize",
+                    2 => return "show",
+                    _ => {}
                 }
                 if x >= edges[5] {
                     return "signals";
@@ -661,6 +575,10 @@ mod tests {
                 let width = (w as f64 * dpi).round() as i32;
                 let (edges, scale, small) = units(width, (h as f64 * dpi).round() as i32, feed);
                 assert_eq!(small, compact);
+                let height = (h as f64 * dpi).round() as i32;
+                assert_eq!(hit_control(width,height,width-9,4),1);
+                assert_eq!(hit_control(width,height,width-9,height-4),2);
+                assert_eq!(hit_control(width,height,5,5),0);
                 assert_eq!(edges.len(), if feed { 7 } else { 6 });
                 assert!(edges.windows(2).all(|pair| pair[1] > pair[0]));
                 assert_eq!(width - edges.last().unwrap(), (scale * 39.).round() as i32);

@@ -1,7 +1,7 @@
 // An hourly range and a multi-month range both use the same aggregate rows
 // as the distribution table. Only the chart's time buckets differ.
 const usageChart=(()=>{
- const labels={n:'Token 用量',requests:'请求次数',cache:'缓存命中率',active:'活跃项目',usd:'API 等值'};
+ const labels={n:'Token 用量',requests:'请求次数',cache:'缓存命中率',active:'使用项目',usd:'API 等值',heat:'热力图'};
  const hints={
    n:'普通输入、缓存输入和输出的合计，不含自动审查。仅统计本机已登记项目。',
    requests:'去重后的本机计量调用次数。无法还原分项的旧快照显示破折号。',
@@ -17,7 +17,23 @@ const usageChart=(()=>{
    if(id==='n')return precise?num(v)+' Token':tok(v);
    return num(v)+(precise?(id==='active'?' 个项目':' 次'):'');
  };
- const name=(id,reverse)=>id==='active'&&reverse?'使用项目':labels[id];
+ const name=id=>labels[id];
+ function reading(id,value){
+   if(value==null)return '—';
+   if(id==='n')return tok(value).replace(/(万|亿)$/,' $1')+' Token';
+   if(id==='requests')return num(value)+' 次请求';
+   return id==='cache'?'缓存命中率 '+neat(value)+'%':text(id,value,true);
+ }
+ // Split the path at missing readings. Real zeroes are still plotted at the baseline.
+ function cacheLine(values,low){
+   let connected=false,path='';
+   values.forEach((v,i)=>{
+     if(v==null){connected=false;return}
+     path+=(connected?'L':'M')+(i+.5)+' '+((100-v)*100/(100-low)).toFixed(4)+' ';
+     connected=true;
+   });
+   return '<svg class="cacheCurve" viewBox="0 0 '+Math.max(1,values.length)+' 100" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="'+path+'"/></svg>';
+ }
  const chartText=(id,v)=>id==='n'?tok(v,true):id==='cache'&&v!=null?neat(v)+'<span>%</span>':text(id,v);
  function nice(max,percent,currency){
    if(percent)return {high:100,steps:4};
@@ -29,8 +45,12 @@ const usageChart=(()=>{
    return {high:steps*scale,steps};
  }
  function panel(view,id,reverse,showCost,visible){
-   const keys=['n','requests','cache',reverse&&showCost?'usd':'active'];
+   const keys=['n','requests','cache',reverse?(showCost?'usd':'active'):'heat'];
    const cards=keys.map(k=>{
+     if(k==='heat'){
+       const grid=Array.from({length:12},(_,i)=>'<rect x="'+(2+5.2*(i%4))+'" y="'+(5+5.2*Math.floor(i/4))+'" width="4" height="4" rx="1" class="pLevel'+[1,2,0,2,2,4,2,1,0,2,3,4][i]+'"/>').join('');
+       return '<div class="kpi heatChoice"><span class="metricLabel">热力图</span><button class="metric" data-stat="heat" aria-label="热力图" aria-pressed="'+(id==='heat')+'" aria-controls="pPlot"><svg viewBox="0 0 24 24" aria-hidden="true">'+grid+'</svg></button></div>';
+     }
      const value=view.total[k];
      return metricTile({id:k,name:name(k,reverse),value:chartText(k,value),badge:k==='usd'?'<span class="sourceBadge">估算</span>':'',
        title:value==null?'缺少可用分项':text(k,value,true),hint:hints[k],selected:k===id,project:true});
@@ -46,30 +66,34 @@ const usageChart=(()=>{
    toggle.innerHTML=icon(visible?'up':'down');
    toggle.setAttribute('aria-label',toggle.title);toggle.setAttribute('aria-expanded',String(visible));
    host.hidden=!visible;
-   if(!visible){host.replaceChildren();return}
+   if(!visible||id==='heat'){host.replaceChildren();return}
    const currency=id==='usd',pct=id==='cache',factor=currency?fx:1;
+   const isLine=pct&&!reverse;
    const values=view.bins.map(b=>b.values[id]);
    const max=values.reduce((m,v)=>Math.max(m,v||0),0);
    const {steps,high}=nice(max*factor,pct,currency);
-   const tick=v=>pct?neat(v)+'%':currency?'¥'+tok(v):tok(v);
-   const axis=Array.from({length:steps+1},(_,i)=>tick((steps-i)*high/steps));
+   const min=values.reduce((m,v)=>v==null?m:Math.min(v,m),100);
+   const low=isLine&&max>0?(min>=96?96:min>=90?90:min>=80?80:0):0;
+   const tick=v=>pct?neat(v)+'%':currency?'¥'+tok(v):id==='requests'?num(Math.round(v)):tok(v);
+   const axis=Array.from({length:steps+1},(_,i)=>tick(high-i*(high-low)/steps));
    const peak=view.bins[values.indexOf(max)];
    const when=peak&&view.unit==='week'?peak.label+'–'+peak.to.slice(5).replace('-','/'):peak?.label;
    const peakValue=max&&peak?'<span class="peak" title="'+esc(peak.title+' · '+text(id,max,true))+'">峰值 '+esc(when)+' · '+text(id,max)+'</span>':'';
    const bars=view.bins.map((b,i)=>{
      const value=values[i];
-     const label=b.title+' · '+heading+' '+text(id,value,true);
+     const label=b.title+' · '+(reverse?heading+' '+text(id,value,true):reading(id,value));
      const height=value==null?'':value*factor*100/high;
-     const column=value==null?'<span class="missing">—</span>':'<span class="column'+(value===0?' zero':'')+'" data-bar-height="'+height+'"></span>';
+     const column=value==null?'<span class="missing">—</span>':isLine?'<span class="cachePoint" data-rate="'+value+'"></span>':'<span class="column'+(value===0?' zero':'')+'" data-bar-height="'+height+'"></span>';
      return '<button class="bar" data-bin="'+i+'" aria-label="'+esc(label)+'">'+column+'<time>'+b.label+'</time></button>';
    }).join('');
    const title=(id==='n'?'Token':heading)+' · '+units[view.unit];
    const unavailable=values.every(v=>v==null);
    const hint=unavailable?'<span class="missingNote">'+(pct?'暂无输入数据':'缺少分项')+'</span>':'';
    host.innerHTML='<div class="chartTools between"><h2>'+title+'</h2>'+hint+peakValue+'</div>'+
-     gridPlot(axis,bars,Math.max(1,values.length)*15,'pChartScroll');
+     gridPlot(axis,(isLine?cacheLine(values,low):'')+bars,Math.max(1,values.length)*15,'pChartScroll');
    sizeBars(host);
    const plot=host.querySelector('.plot');
+   for(const dot of plot.querySelectorAll('.cachePoint'))dot.style.bottom=(Number(dot.dataset.rate)-low)*100/(100-low)+'%';
    plot.style.minWidth=plot.dataset.min+'px';
    const times=Array.from(plot.querySelectorAll('time'));
    const layout=()=>{
@@ -80,9 +104,10 @@ const usageChart=(()=>{
    $('pChartScroll').scrollLeft=$('pChartScroll').scrollWidth;
    return {layout,plot};
  }
- function tip(el,view,id){
+ function tip(el,view,id,reverse){
    const b=view.bins[+el.dataset.bin];if(!b)return;
    const v=b.values;
+   if(!reverse){showTip(el,b.title+'\n'+reading(id,v[id]));return}
    const extra=id!=='n'&&v.n!=null?'\n'+text('n',v.n,true):id==='n'&&v.requests!=null?'\n'+num(v.requests)+' 次请求':'';
    showTip(el,b.title+'\n'+labels[id]+'　'+text(id,v[id],true)+extra);
  }
