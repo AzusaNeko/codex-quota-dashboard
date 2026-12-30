@@ -34,7 +34,7 @@ function paintCalendar(){
    const markers=window.quotaDesktop?noticeDots(notices[d]||[]):'';
    html+='<button data-day="'+d+'" aria-label="'+d+' '+desc+' '+(notices[d]?.length||0)+' 条公开消息" aria-pressed="'+(calDay===d)+'" class="day'+(!inMonth?' other':'')+(n?' pastreset':'')+(next?' nextreset':'')+(d===today?' istoday':'')+'"><span>'+Number(d.slice(-2))+'</span><small>'+desc+'</small>'+markers+'</button>';
  }
- html+='</div><div class="legend callegend"><span><i class="dot historicReset"></i>历史重置（按窗口推算）</span><span><i class="dot"></i>预计下次</span><span>北京时间</span></div>';
+ html+='</div><div class="legend callegend"><span><i class="dot historicReset"></i>历史重置</span><span><i class="dot"></i>预计重置</span><span>北京时间</span></div>';
  html+='<div class="calday">'+calDay.replaceAll('-',' / ')+(calDay===today?'　今天':'')+'</div>';
  if(calDay===forecast)html+='<div class="between calitem">'+tag(live)+'<span>预计 '+stamp(live.end).slice(11,16)+' 重置</span><span class="muted">如提前重置将自动更新</span></div>';
  for(const item of marks[calDay]||[]){
@@ -42,7 +42,7 @@ function paintCalendar(){
  }
  if(notices[calDay])html+=signalDay(notices[calDay]);
  if(!marks[calDay]&&calDay!==forecast&&!notices[calDay])html+='<p class="calempty">这一天没有记录到重置。</p>';
- html+='<div class="hint calnote">青色为历史记录，绿色虚线为预计重置。'+(window.quotaDesktop?'橙点为公开预告，紫点为重置卡，灰点为其他消息。公开消息不代表本人已重置。':'')+'</div>';
+ html+='<details class="calnote"><summary>日历标记</summary><p>青色表示历史记录，绿色虚线表示预计重置。橙点为公开预告，紫点为重置卡，灰点为其他消息。公开消息不代表个人到账。</p></details>';
  modal('重置日历 · '+(a[0]?plan(a[0]):'暂无数据'),html,'calendar');
  for(const b of $('content').querySelectorAll('[data-signal]'))b.onclick=()=>openSignals(b.dataset.signal,true);
  const showDay=d=>{calMonth=d.slice(0,7);calDay=d;paintCalendar()};

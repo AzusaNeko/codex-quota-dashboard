@@ -795,3 +795,99 @@ test('Project picker ranks seven Beijing calendar days including today without r
  assert.deepEqual(keys('default'),['older','today','week']);
  assert.deepEqual(projects.map(p=>p.key),keys('default'));
 });
+
+const usageView=require('./usage-view.cjs');
+test('Rolling 24h and Beijing today bucket each deduplicated call once with request-level prices',()=>{
+ const updated=Date.parse('2026-12-30T04:35:17.500Z'),midnight=Date.parse('2026-12-29T16:00Z'),since=updated-86400000;
+ const usage=(time,j,key='p',model='gpt-6.3-astra',guess=false)=>[
+   time,'owner',model,'pro',Math.floor(updated/1000)+1000,3,[1000*j,100,50,20,0],{},[key,guess]
+ ];
+ const duplicate=usage(midnight,4);
+ const rows=[usage(since-1,1),usage(since,2),usage(midnight-1,3),duplicate,duplicate,
+   usage(midnight+3600000,5,'q','gpt-6.2-sol',true),usage(updated,6),usage(updated,7,'p','codex-auto-review'),
+   usage(updated,8,'unlinked')];
+ const d=summarize({rows,meta:{updated},projectIndex:{status:'ok',items:[{key:'p',name:'One'},{key:'q',name:'Two'}]}});
+ const analyze=(scope,include=true,m='',project='all')=>{
+   const view=projectMath.build(d.projects,'2026-12-30',include,m);
+   return usageView.analyze(view,d.projects,usageView.range(scope,'2026-12-30','2026-12-29'),{updated,include,project});
+ };
+ const today=analyze('today'),rolling=analyze('24h');
+ assert.equal(d.meta.duplicates,1);
+ assert.equal(today.bins.length,13);assert.equal(today.bins[0].values.requests,1);
+ assert.equal(today.bins.at(-1).values.requests,1);
+ assert.equal(today.total.n,360);assert.equal(today.total.active,2);assert.equal(today.total.cache,50);
+ assert.equal(rolling.total.n,600);assert.equal(rolling.total.requests,5);
+ assert.equal(rolling.bins.length,24);assert.equal(rolling.bins[0].values.n,120);
+ assert.equal(rolling.bins.at(-1).values.n,120);
+ assert.equal(analyze('today',false).total.requests,2);
+ assert.equal(analyze('today',true,'gpt-6.2-sol').total.n,120);
+ assert.equal(analyze('24h',true,'','p').total.n,480);
+ assert.equal(analyze('all').total.n,720);
+ assert.equal(analyze('past').total.n,360);
+ for(const v of [rolling,today]){
+   assert.equal(v.bins.reduce((sum,b)=>sum+b.values.n,0),v.total.n);
+   for(const dim of ['project','model','detail']){
+     const entries=v.getRows(dim);
+     assert.equal(entries.reduce((sum,r)=>sum+r.n,0),v.total.n);
+     assert(Math.abs(entries.reduce((sum,r)=>sum+r.usd,0)-v.total.usd)<1e-10);
+   }
+ }
+});
+test('Empty buckets, absent coverage, legacy data and unpriced models have distinct display values',()=>{
+ const today='2026-12-30',updated=Date.parse('2026-12-30T04:30:00Z');
+ const catalog={items:[{key:'old',name:'old',days:{[today]:244}}]};
+ const source=projectMath.build(catalog,today);
+ const view=(scope,incomplete=false)=>usageView.analyze(source,catalog,usageView.range(scope,today,today),{updated,incomplete});
+ assert.equal(view('24h'),null);
+ assert.equal(view('today').unit,'day');
+ assert.equal(view('today').total.n,244);assert.equal(view('today').total.usd,null);
+ assert.equal(view('today').total.requests,null);assert.equal(view('today').total.cache,null);
+ assert.equal(view('7').bins.length,7);
+ const empty=view('7').bins[0].values,missing=view('7',true).bins[0].values;
+ assert.equal(empty.n,0);assert.equal(empty.requests,0);assert.equal(empty.cache,null);
+ assert.equal(missing.n,null);assert.equal(missing.requests,null);assert.equal(missing.usd,null);
+});
+test('Day, week and month ranges are inclusive and keep empty bins across leap days and years',()=>{
+ const today='2024-03-03',updated=Date.parse('2024-03-03T00:00Z');
+ const r=scope=>usageView.range(scope,today,'2023-12-31');
+ assert.equal(r('week').start,'2024-02-26');
+ assert.equal(r('7').start,'2024-02-26');assert.equal(r('month').start,'2024-03-01');
+ assert.equal(r('past').stop,'2024-03-02');
+ assert.equal(usageView.range('custom',today,'',{from:today,to:'2024-03-01'}),null);
+ assert.equal(usageView.range('custom',today,'',{from:'2024-02-31',to:today}),null);
+ const catalog={items:[{key:'one',name:'One',days:{'2023-12-31':15,'2024-02-29':25,[today]:60}}]};
+ const v=projectMath.build(catalog,today);
+ const week=usageView.analyze(v,catalog,r('all'),{updated});
+ assert.equal(week.unit,'week');assert.equal(week.bins[0].to,'2023-12-31');
+ assert.equal(week.bins.at(-1).values.n,85);
+ const year=usageView.analyze(v,catalog,usageView.range('all',today,'2023-01-10'),{updated});
+ assert.equal(year.unit,'month');assert.equal(year.bins.length,15);
+ assert.equal(year.bins.at(-1).values.n,60);
+ assert.equal(year.bins.at(-2).to,'2024-02-29');
+ assert.equal(year.bins.at(-3).values.n,0);
+ assert.equal(year.total.n,100);
+});
+
+test('Startup snapshot is bounded to its Beijing date, CODEX_HOME and source, with a safe fallback',t=>{
+ const dir=fs.mkdtempSync(path.join(process.env.QUOTA_TEST_PARENT||os.tmpdir(),'quota-cache-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const {dashboardCache}=require('./scan.cjs');
+ const desktop=dashboardCache('fixture-home-a',dir,'desktop');
+ const at=Date.parse('2026-12-30T15:58:00Z');
+ const d=summarize({rows:events(4),meta:{updated:at,skipped:0,errors:0},projectIndex:{status:'ok',items:[]}});
+ assert.equal(desktop.read(at),undefined);
+ assert.equal(desktop.write(d),true);
+ const loaded=desktop.read(at+1000);
+ assert.equal(loaded.meta.preview,true);assert.equal(d.meta.preview,undefined);
+ assert.deepEqual(loaded.accounts,JSON.parse(JSON.stringify(d.accounts)));
+ assert.equal(desktop.write(loaded),false);
+ assert.equal(dashboardCache('fixture-home-b',dir,'desktop').read(at),undefined);
+ assert.equal(dashboardCache('fixture-home-a',dir,'web').read(at),undefined);
+ assert.equal(desktop.read(at-1),undefined);
+ assert.equal(desktop.read(at+120000),undefined);
+ assert.equal(desktop.write({...d,meta:{...d.meta,errors:1}}),false);
+ assert.equal(desktop.read(at).meta.updated,at);
+ const files=fs.readdirSync(dir);assert.equal(files.length,1);
+ fs.writeFileSync(path.join(dir,files[0]),'truncated');
+ assert.equal(desktop.read(at),undefined);
+});

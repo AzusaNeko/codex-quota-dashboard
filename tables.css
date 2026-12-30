@@ -1,14 +1,14 @@
-.rowhead{padding:0 var(--inner);min-height:55px;flex-wrap:wrap;gap:0 12px}
+.rowhead{padding:0 var(--inner);min-height:56px;flex-wrap:wrap;gap:0 12px}
 .tablist{display:flex;gap:24px;min-width:0;align-self:stretch}
 .tablist button{position:relative;display:flex;align-items:center;gap:7px;min-height:50px;color:var(--text);font-size:14px;white-space:nowrap}
 .tablist button:hover,.tablist button[aria-pressed=true]{color:var(--ink)}
 .tablist button[aria-pressed=true]{font-weight:600}
 .tablist button[aria-pressed=true]:after{content:"";position:absolute;bottom:0;left:0;right:0;height:2px;border-radius:1px;background:var(--ink)}
 .count,.tag,.miniTag{display:inline-flex;justify-content:center;align-items:center;vertical-align:middle;border-radius:5px;background:var(--hover);font-size:12px;line-height:20px;color:var(--text);font-weight:500;padding:0 7px}
-.count{min-width:21px;border-radius:6px;background:var(--header);font-size:11px;font-weight:600}
+.count{min-width:21px;border-radius:6px;background:var(--header);font-size:12px;font-weight:500}
 .tag{background:var(--hover);color:#47474f}
 .miniTag{font-size:11px;margin-left:6px;line-height:19px;background:var(--hover);padding:0 5px}
-.current,.pSelected,.iconbtn.applied{color:var(--accent);background:var(--pale)}
+.current,.pSelected,.iconbtn.applied{color:var(--ink);background:var(--selected)}
 .tableActions{gap:5px;margin-right:-5px}
 .divider{display:inline-block;height:16px;width:1px;background:var(--line);margin:0 5px}
 .tableActions [aria-expanded=true]{background:var(--selected)}
@@ -20,14 +20,14 @@
 #prevPage .ico{transform:rotate(180deg)}
 .tablewrap{overflow:auto;scrollbar-width:thin;overscroll-behavior-x:contain;width:100%;max-height:clamp(285px,52vh,640px)}
 .tablewrap:focus-visible{outline-offset:-2px}
-table{width:100%;white-space:nowrap;border-collapse:separate;border-spacing:0;font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums}
+table{width:100%;white-space:nowrap;border-collapse:separate;border-spacing:0;font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums}
 th,td{text-align:left;height:var(--row);padding:6px 12px;font-weight:400}
 th{color:var(--text);background:var(--header);height:38px;font-weight:500;position:sticky;top:0;z-index:1;font-size:13px}
 th:first-child,td:first-child{padding-left:var(--inner)}
 th:last-child,td:last-child{padding-right:var(--inner)}
 th button{display:inline-flex;align-items:center;gap:3px;height:25px}
 th button:hover,th[aria-sort] button{color:var(--ink)}
-th[aria-sort] .ico{width:14px;height:14px}
+th button .ico{width:14px;height:14px;color:var(--muted)}
 td{background:var(--canvas);color:#27272a}
 tr+tr td{border-top:1px solid var(--rule)}
 tr[data-open],tr[data-model-row],tr[data-pkey]{cursor:pointer}
@@ -55,9 +55,9 @@ td.empty{white-space:normal;text-align:center;padding:34px 20px}
 .columnList label:hover{background:var(--hover)}
 .historySummary>div{position:relative;display:grid;gap:3px;padding:16px var(--inner)}
 .historySummary b{font-size:21px;letter-spacing:-.35px}
-[data-page=history] #tableScroll{max-height:calc(100vh - 365px);min-height:0}
+
 @media(max-width:1340px){
- th,td{padding-inline:10px}.mini{width:38px}
+ th,td{padding-inline:10px}table{font-size:13px}.mini{width:38px}
 }
 @media(max-width:980px){
  .rowhead{min-height:48px}
@@ -65,9 +65,7 @@ td.empty{white-space:normal;text-align:center;padding:34px 20px}
  .tableActions{gap:2px}th,td{padding-inline:9px}th{font-size:12px;height:35px}
  .historySummary b{font-size:18px}
 }
-@media(max-width:760px),(max-height:620px){
- [data-page=history] #tableScroll{max-height:62vh}
-}
+
 @media(max-width:610px){
  .rowhead{gap:0 8px}
  .tablist{gap:13px}.tableActions{padding-bottom:5px}

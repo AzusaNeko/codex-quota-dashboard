@@ -168,12 +168,32 @@ function loadCatalog(root){
  }catch{return empty('unavailable')}
  finally{if(db)db.close()}
 }
-function accumulator(index){
+function accumulator(index,updated){
+ // Time buckets use the same attributed, deduplicated calls as the daily totals.
+ // Bound extra storage to the last day. No session identifiers or event log enter the UI.
+ const hour=3600000,midnight=Math.floor((updated+8*hour)/(24*hour))*24*hour-8*hour;
+ const since=updated-24*hour;
+ const slots=new Map();
  const projects=new Map(index.items.map(p=>[p.key,{key:p.key,name:p.name,days:{},inferred:0,guessDays:{},pricing:new Map()}]));
  let attributed=0,excluded=0;
  function record(time,key,guess,model,{n,usd,unknown,i,c,o}){
    const row=projects.get(key);
    if(!row){excluded+=n;return}
+   if(time>=since&&time<=updated){
+     const addSlot=(scope,offset)=>{
+       const slot=Math.min(23,Math.floor(offset/hour));
+       const id=[key,model,+!!guess,scope,slot].join('|');
+       let part=slots.get(id);
+       if(!part){
+         part={key,model,inferred:!!guess,scope,slot,n:0,usd:0,unknown:0,i:0,c:0,o:0,requests:0};
+         slots.set(id,part);
+       }
+       part.i+=i;part.c+=c;part.o+=o;part.requests++;
+       part.n+=n;part.usd+=usd;part.unknown+=unknown;
+     };
+     addSlot('24h',time-since);
+     if(time>=midnight)addSlot('today',time-midnight);
+   }
    const day=isoDay(time);
    row.days[day]=(row.days[day]||0)+n;attributed+=n;
    const id=day+'|'+Number(!!guess)+'|'+model;
@@ -189,7 +209,9 @@ function accumulator(index){
  function finish(){
    const items=[...projects.values()];
    for(const row of items)row.pricing=[...row.pricing.values()];
-   return {status:index.status,items,attributed,excluded};
+   const data={status:index.status,items,attributed,excluded};
+   if(Number.isFinite(updated))data.recent={updated,slots:[...slots.values()]};
+   return data;
  }
  return {record,finish};
 }

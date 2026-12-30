@@ -38,26 +38,43 @@
         <button id="pageHelp" class="iconbtn" data-icon="help" aria-label="当前页面说明" aria-haspopup="dialog"></button>
       </div>
       <div class="toolbar actions">
-        <div class="sync" role="status"><span id="status">正在读取</span><span id="asof"></span></div>
-        <button class="btn topTool" id="calendar" data-icon="calendar" title="重置日历" aria-label="重置日历" aria-haspopup="dialog"><span>重置日历</span></button>
-        <button class="btn topTool" id="compareModel" data-icon="compare" title="同模型对比" aria-label="同模型对比" aria-haspopup="dialog" disabled><span>同模型对比</span></button>
-        <button id="reload" class="btn" data-icon="refresh" aria-label="刷新" title="刷新数据"><span>刷新</span></button>
-        <button id="export" class="btn" data-icon="download" aria-label="导出 CSV" disabled><span>导出</span></button>
-        <button id="fold" class="btn" data-icon="widget" hidden><span id="foldLabel">悬浮条</span></button>
+        <button class="iconbtn" id="calendar" data-icon="calendar" title="重置日历" aria-label="重置日历" aria-haspopup="dialog"></button>
+        <button class="iconbtn" id="compareModel" data-icon="compare" title="同模型对比" aria-label="同模型对比" aria-haspopup="dialog" disabled></button>
+        <button id="fold" class="iconbtn" data-icon="widget" title="悬浮条" aria-label="悬浮条" hidden><span id="foldLabel" class="srOnly">悬浮条</span></button>
+        <div class="syncControls">
+          <button id="reload" data-icon="refresh" aria-label="刷新数据" title="刷新数据"><span id="status" role="status">读取中</span></button>
+          <button id="filterSettings" data-icon="sliders" aria-label="筛选设置" title="筛选设置" aria-expanded="false" aria-controls="filterPanel"></button>
+        </div>
+        <div id="filterPanel" class="popover" hidden>
+          <div class="between"><strong>筛选设置</strong><button class="iconbtn" id="closeFilters" data-icon="close" aria-label="关闭筛选设置"></button></div>
+          <div id="projectPrefs" hidden>
+            <label>显示金额<input id="pCostToggle" type="checkbox" role="switch"></label>
+            <label title="包含仅按唯一目录名匹配的旧工作树">含推断工作树<input id="pGuesses" type="checkbox"></label>
+            <label>项目排序<select id="projectOrder" aria-label="项目列表排序"></select></label>
+            <div id="quotaPicker"><span>周额度账号</span></div>
+            <button class="menuAction" id="pArchive" data-icon="history">项目跨期汇总</button>
+          </div>
+          <div id="ledgerPrefs">
+            <button class="menuAction" id="extraFilters" data-icon="filter">明细筛选</button>
+            <button class="menuAction" id="resetLedger" data-icon="reset">重置筛选</button>
+          </div>
+          <button class="menuAction" id="export" data-icon="download" disabled><span>导出周期记录</span></button>
+          <button class="menuAction" id="audit" data-icon="info">数据检查</button>
+        </div>
       </div>
     </header>
     <main>
       <div id="error" role="alert"></div>
       <div id="tiboStrip" hidden></div>
       <div class="filterbar" id="filters">
-        <label class="control" id="accountControl" hidden>
-          <span data-icon="user"></span><select id="account" aria-label="账号分组"></select>
-        </label>
         <label class="control" data-ledger>
           <span data-icon="calendar"></span><select id="range" aria-label="时间范围">
             <option value="all">全部时间</option><option value="7">近 7 天</option><option value="30">近 30 天</option>
             <option value="90">近 90 天</option><option value="365">近 365 天</option><option value="custom">自定义日期</option>
           </select>
+        </label>
+        <label class="control" id="accountControl" hidden>
+          <span data-icon="user"></span><select id="account" aria-label="账号分组"></select>
         </label>
         <label class="control" data-ledger><span data-icon="card"></span><select id="plan" aria-label="筛选套餐"></select></label>
         <label class="control" data-ledger title="只筛选用过该模型的周期，整轮统计保持不变"><span data-icon="box"></span><select id="modelFilter" aria-label="按使用模型筛选周期"></select></label>
@@ -70,7 +87,6 @@
       </div>
       <div id="body"><div class="empty panel" id="progress">正在读取本机用量和归档记录…</div></div>
       <section id="projectPane" hidden></section>
-      <footer id="foot" class="between"></footer>
     </main>
   </div>
   <dialog class="overlay" id="modal" aria-labelledby="title">

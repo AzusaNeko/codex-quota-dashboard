@@ -41,14 +41,14 @@ const modelCompareUI=(()=>{
    try{saved=localStorage.getItem('model.v1.'+owner)||saved}catch{}
    const best=names.find(m=>modelMath.entries(list(),m).filter(i=>i.points).length>=2);
    choose(names.includes(saved)?saved:best||names[0]||'');
-   panel.innerHTML=`<div class="modalhead between"><div class="flex"><h2 id="compareHeading">同模型对比</h2><small>按有效百分点加权</small></div><button id="cmpClose" class="close iconbtn" aria-label="关闭对比">${icon('close')}</button></div>
+   panel.innerHTML=`<div class="modalhead between"><div class="flex"><h2 id="compareHeading">同模型对比</h2><small>按样本加权</small></div><button id="cmpClose" class="close iconbtn" aria-label="关闭对比">${icon('close')}</button></div>
    <div class="cmpTop between"><div class="flex"><label for="cmpModel">模型</label><select id="cmpModel">${names.map(n=>'<option value="'+n+'">'+n+'</option>').join('')}</select></div>
    <div class="toolbar"><button class="btn" id="cmpReset">恢复推荐</button><button class="btn" id="cmpSwap">${icon('swap')}交换两组</button><button class="btn primary" id="cmpExport">${icon('download')}导出对比</button></div></div>
    <div class="cmpBody"><section class="chooser"><div class="between"><h3>选择重置周期</h3><button id="cmpClear" class="link">清空</button></div>
-   <p class="hint">每组可多选。同一周期只能归入一组。</p>
+   <p class="hint">可多选，两组互斥。</p>
    <div class="cmpHead"><span>重置时间 · 套餐</span><span>基准</span><span>对照</span></div>
    <div id="cmpList"></div></section><section id="cmpResults" aria-live="polite"></section></div>
-   <div class="cmpFoot">只取完整且仅使用该模型的 1% 区间。各组按有效百分点加权，月度按 4.33 周折算。Credits 按标准速度权重，API 按逐次请求与长上下文计价，均为估算。<span id="cmpFx"></span></div>`;
+   <div class="cmpFoot"><details><summary>计算口径</summary>仅计单模型完整百分点，按有效点数加权。月度为 4.33 周，Credits 和 API 等值均为估算。<span id="cmpFx"></span></details></div>`;
    $('cmpClose').onclick=()=>panel.close();
    $('cmpModel').value=model;
    $('cmpModel').onchange=e=>{choose(e.target.value);remember();draw()};
@@ -100,7 +100,7 @@ const modelCompareUI=(()=>{
    }).join('');
    $('cmpResults').innerHTML=`<div class="cmpCards">${cards}</div><div class="summaryChange">对照组每 1% 可用 Token 为基准组的 <b>${(b.week/a.week).toFixed(2)} 倍</b></div>
    <div class="tablewrap"><table><thead><tr><th>指标</th><th>基准组</th><th>对照组</th><th>变化</th></tr></thead><tbody>${rows}</tbody></table></div>
-   <div class="cmpNote">${warnings.length?warnings.join('，')+'。':''}模型速度、缓存和其他设备的使用会影响结果，不能据此认定官方调整了额度。</div>`;
+   <div class="cmpNote">${warnings.length?warnings.join('，')+'。':''}</div>`;
    sizeBars($('cmpResults'));
  }
  async function exportComparison(){

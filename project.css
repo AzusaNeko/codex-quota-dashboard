@@ -1,22 +1,45 @@
-#projectTools{flex:1 1 auto;gap:10px 18px}
-.pPickers{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-right:auto;min-width:0}
-.pPickers:has(#projectSelector[hidden]){display:none}
-#projectOrder{max-width:158px}
-.pSelector select{max-width:288px;min-width:154px}
-.pCheck{cursor:pointer;display:inline-flex;align-items:center;gap:7px;font-size:13px;white-space:nowrap;color:var(--text)}
-.pCard{min-width:0;position:relative;padding:17px var(--inner);display:flex;flex-direction:column;align-items:flex-start;gap:3px}
-.pCard small:last-child{overflow-wrap:anywhere}
-.pCard .pCost{font-size:13px}
-.projectPanel{overflow:hidden}
-.pWeekNote{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;margin:0 var(--inner);padding:10px 0;font-size:12px;color:var(--muted);border-top:1px solid var(--rule)}
-.pWeekShare{font-size:12px;white-space:nowrap;color:var(--text)}
-.pWeekCard .pWeekShare{color:var(--ink)}
-.pCost{display:block;letter-spacing:0;color:var(--accent);font-weight:500;line-height:1.5;font-size:12px}
-.pHeat{padding:16px var(--inner);border-top:1px solid var(--line)}
+#projectTools{flex:1 1 auto;gap:9px;max-width:100%}
+#projectTools .control{max-width:100%}
+#projectTools .divider{margin:0 2px}
+#projectTools select{font-size:14px}
+#pTime{min-width:123px}
+.pSelector select{max-width:258px;min-width:140px}
+.pScopeLabel{color:var(--muted);font-size:12px;margin-left:auto;white-space:nowrap}
+.pQuota{display:inline-flex;align-items:center;gap:5px;font-weight:500;font-size:12px;color:var(--text);padding-left:12px;border-left:1px solid var(--line)}
+.pQuota .ico{width:14px;height:14px}
+.pDates,.pDayActions{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.pDates input{max-width:148px;width:100%}
+.pTimeLink,.pDrill,.pName{max-width:230px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;text-align:left;font-size:inherit;color:var(--ink)}
+.pDrill.modelName{font-family:var(--mono);font-size:13px;letter-spacing:-.15px}
+.pName,.pDrill{font-weight:500}
+.pTimeLink:hover,.pName:hover,.pDrill:hover,.pRank:hover{text-decoration:underline}
+.pField-n{font-weight:600}
+.pField-time{font-size:13px}
+.pShare{display:flex;justify-content:flex-end;align-items:center;gap:9px;min-width:115px;font-size:13px}
+.pShare i{width:calc(100% - 57px);max-width:140px;height:7px}
+.pShare.inCost b{background:#4daabd}
+.pWeekShare{font-size:13px;white-space:nowrap;color:var(--text)}
+.pCost{display:block;letter-spacing:0;color:var(--text);font-weight:500;line-height:1.5;font-size:12px}
+#pTabs .ico{margin-right:-2px}
+#pUsageBody tr{cursor:pointer}
+#pUsageHead th button .ico{color:var(--muted);width:14px;height:14px}
+#pPrev .ico{transform:rotate(180deg)}
+#pClear{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.overlay[data-view=usageDetail]{width:790px}
+.overlay[data-view=usageDetail] .tablewrap{margin-top:15px;max-height:44vh}
+.wrapName{max-width:230px;overflow-wrap:anywhere;white-space:normal}
+.overlay[data-view=archive]{width:1180px}
+#pRowsWrap{max-height:min(58vh,600px)}
+#pRows .pName{display:block;max-width:195px}
+.pTable .rowhead{padding:0 0 10px;gap:10px}
+.pTable input{width:148px}
+.pMeter{margin-top:4px;width:100%;height:3px}
+.pSelected td{background:var(--hover)}
+.pHeat{padding:12px var(--inner) 15px;border-top:1px solid var(--line);min-height:0}
 .pHeatHead{flex-wrap:wrap}
-.pHeatHead>div:first-child{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;min-width:0}
-#pCaption{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
-.pHeatBody{margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,23%);gap:var(--inner)}
+#pCaption{color:var(--text);font-size:13px;overflow-wrap:anywhere}
+.pDayActions{justify-content:flex-end;margin-top:8px}
+.pHeatBody{margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr) minmax(248px,23%);gap:var(--inner)}
 .pCells{display:flex;flex-direction:column;justify-content:center;min-width:0}
 #pScroller{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;padding:3px 3px 5px}
 .pGrid{--day-size:clamp(16px,1.4vw,22px);--heat-gap:4px;display:grid;grid-template-columns:24px;grid-auto-flow:column;grid-auto-columns:minmax(12px,1fr);gap:var(--heat-gap);min-width:0;margin:0 3px 2px 0}
@@ -25,7 +48,7 @@
  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:19px repeat(7,var(--day-size));
  row-gap:var(--heat-gap);position:relative
 }
-.pWeekdays{grid-template-rows:repeat(7,var(--day-size));padding-top:calc(19px + var(--heat-gap));position:sticky;left:0;background:white;box-shadow:3px 0 white;z-index:1;align-items:center;color:var(--muted);font-size:11px}
+.pWeekdays{grid-template-rows:repeat(7,var(--day-size));padding-top:calc(19px + var(--heat-gap));position:sticky;left:0;background:white;box-shadow:3px 0 white;z-index:1;align-items:center;color:var(--muted);font-size:12px}
 .pMonth{font-size:12px;color:var(--muted);white-space:nowrap;align-self:start}
 .pWeek:last-child .pMonth{justify-self:end}
 .pDay,.pBlank{width:100%;min-width:0;height:var(--day-size);display:block;border-radius:3px}
@@ -54,70 +77,47 @@
 .pRank{display:grid;grid-template-columns:11px auto 1fr auto;align-items:center;gap:9px;padding:5px 0;width:100%;font-size:12px}
 .pRank span,.pRankNo{color:var(--muted)}
 .pRank strong{text-align:right;font-weight:550}
-.pRank:hover,.pName:hover,.pDrill:hover{color:var(--accent);text-decoration:underline}
-#pBreakdown{padding:0 var(--inner)}
-#pBreakdown summary{font-size:14px;font-weight:600;cursor:pointer;padding:15px 0}
-#pBreakdown summary span,#pBreakdown summary strong{font-size:12px;font-weight:400;color:var(--muted);margin-left:12px}
-#pBreakdown summary strong{color:var(--amber)}
-#pBreakdown p,.pFoot{color:var(--muted);font-size:12px;line-height:1.7;overflow-wrap:anywhere}
-#pBreakdown p{padding:12px 0}
-.pModelTools{flex-wrap:wrap;gap:9px;margin-bottom:12px}
-.pModels{max-height:390px}
-.pModels table{min-width:738px}
-.pModels th,.pModels td{padding-inline:10px}
-.pModels td:nth-child(2){font-weight:600}
-.pRankNo{display:inline-block;width:24px;font-size:12px}
-.pShare{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:110px;font-size:12px}
-.pShare i{width:calc(100% - 56px);max-width:125px;height:6px}
-.inCost b{background:#62b6ba}
-.pDrill,.pName{font-weight:500;max-width:230px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:inline-block;vertical-align:middle}
-.pDistribution .pDrill{font-family:var(--font)}
-.pTable{overflow:hidden}
-.pTable .rowhead{padding-block:10px;gap:9px}
-.pTable h2{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
-.pTable input{width:170px}
-.pTable td:first-child{max-width:275px}
-.pName{display:block;max-width:100%}
-.pMeter{margin-top:4px;width:100%;height:3px}
-.pSelected td{background:var(--pale)}
-.pSelected .pName,.pTable th:nth-child(6),.pTable td:nth-child(6){color:var(--accent)}
-#pRowsWrap{max-height:560px}
-.pFoot{margin-top:calc(10px - var(--gap))}
-@media(max-width:1200px){
- .pHeatBody{grid-template-columns:minmax(0,1fr) 221px}
- #projectTools{gap:8px 11px}
- .pPickers{gap:6px}
- .pGrid{--heat-gap:3px}
- .pDrill{max-width:180px}
- .pSelector select{max-width:226px}
- .pCard{padding-block:14px}
+
+
+@media(max-width:1220px){
+ .pHeatBody{grid-template-columns:minmax(0,1fr) 222px}
+ .pGrid{--heat-gap:3px}.pDrill{max-width:175px}
+ #projectTools{gap:8px}
+ .pSelector select{max-width:202px}
+ .pTimeLink{font-size:13px}
+ .pShare{min-width:106px}
+ #pTabs{gap:18px}
 }
 @media(max-width:980px){
- #projectTools{gap:8px}.pCheck{font-size:12px;gap:5px}
- .pSelector select{max-width:169px;min-width:130px}
- #projectOrder{max-width:143px}
- .pFocusTop .segments button{padding:3px 6px}
- .pCheck{font-size:12px}
- .pWeekNote{padding:8px 0;gap:4px}
+ #projectTools select{font-size:13px}
+ .pSelector select{max-width:165px;min-width:128px}
  .pGrid{--day-size:16px}
- .pModels td,.pModels th{padding-inline:8px}
  .pHeat{padding-block:12px}
  .pDaily{font-size:21px}.pRank{gap:6px}
+ .pFocusTop .segments button{padding:3px 6px}
  .pTable input{width:130px}
-}
-@media(max-width:840px){
- #projectTools{flex-basis:100%}
- #filters:has(#projectTools:not([hidden])) #projectTools{display:contents}
- .pPickers{margin-right:0;max-width:100%}
+ .pScopeLabel{margin-left:0}
+ #pTabs{gap:14px}
+ #pTabs .ico{display:none}
 }
 @media(max-width:770px){
- #projectTools{flex-wrap:wrap}
  .pHeatBody{display:block}
- #pFocus{border-left:none;border-top:1px solid var(--rule);padding:12px 0 0;margin-top:10px}
+ #pFocus{border-left:0;border-top:1px solid var(--rule);padding:12px 0 0;margin-top:10px}
  .pRank{grid-template-columns:13px auto 1fr 82px}
- .pTable td:first-child{max-width:170px}
- .pWeekNote{max-width:100%;overflow-wrap:anywhere}
- #pBreakdown summary span,#pBreakdown summary strong{display:block;margin:4px 0 0}
- .pCard{padding-block:10px}.pCard:nth-child(3):before{display:none}
- .pSegments button{padding:4px 8px}
+ #pTools{margin-left:auto}
+ #pResult .rowhead{padding-block:6px}
+ #pTabs{flex-wrap:wrap;gap:0 14px}
+ #pTabs button{min-height:38px}
+ .pDates input{width:132px}
+ #projectTools .divider{display:none}
+ .pDrill{max-width:155px}
+}
+@media(max-width:540px){
+ #projectTools .control{flex:1 1 44%;min-width:130px}
+ #projectTools select{min-width:0;width:100%;max-width:none}
+ .pScopeLabel{flex:1 1 auto;text-align:center}
+ .pQuota{border-left:0;padding-left:0}
+ #pTabs{gap:0 10px}
+ .pDayActions{justify-content:flex-start}
+ .pTable .rowhead{flex-wrap:wrap}
 }

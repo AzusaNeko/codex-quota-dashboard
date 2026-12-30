@@ -226,7 +226,7 @@ function groupRows(rows,meta,mapping,projectUsage){
 function summarize({rows,meta,projectIndex}){
  const sorted=[...rows].sort((a,b)=>a[0]-b[0]);
  const moves=reconcile(sorted);
- const projectUsage=projectIndex?require('./projects.cjs').accumulator(projectIndex):null;
+ const projectUsage=projectIndex?require('./projects.cjs').accumulator(projectIndex,meta.updated):null;
  const {accounts,duplicates,unplaced,retractedForecasts}=groupRows(sorted,meta,moves,projectUsage);
  const projects=projectUsage?projectUsage.finish():null;
  // Send only alternate aggregate rows. Raw identifiers never enter the UI.

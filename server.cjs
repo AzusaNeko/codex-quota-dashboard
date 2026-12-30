@@ -6,10 +6,14 @@ const port=Number(process.env.QUOTA_PORT||47821),host='127.0.0.1',url='http://'+
 const template=require('./template.cjs');
 const once=process.argv.includes('--snapshot');
 let state={busy:false},lastAccess=Date.now();
+if(!once){
+ const {cacheDir,dashboardCache}=require('./scan.cjs');
+ state.data=dashboardCache(root,cacheDir(),'web').read();
+}
 function update(){
  if(state.busy)return;
  state={...state,busy:true,error:null,progress:null};
- const w=new Worker(path.join(__dirname,'scan.cjs'),{workerData:{quota:true,root}});
+ const w=new Worker(path.join(__dirname,'scan.cjs'),{workerData:{quota:true,root,cacheWeb:!once}});
  w.on('message',msg=>{
    if(msg.progress)state.progress=msg.progress;
    if(msg.data){

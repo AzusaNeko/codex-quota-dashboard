@@ -529,6 +529,8 @@ fn write_csv(a: &AppHandle, csv: &str) -> bool {
         "模型对比"
     } else if csv.starts_with("\u{feff}\"项目名称\"") {
         "项目用量"
+    } else if csv.starts_with("\u{feff}\"时段\",\"项目名称\",\"模型\"") {
+        "用量明细"
     } else if csv.starts_with("\u{feff}\"对比组别\"") {
         "同模型对比"
     } else if csv.starts_with("\u{feff}\"推算重置时间\"") {

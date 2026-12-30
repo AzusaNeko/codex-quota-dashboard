@@ -3,6 +3,7 @@ const embedded=/*EMBED*/null;
 const $=id=>document.getElementById(id);
 const esc=v=>String(v).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const paths={
+ sliders:'M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
  dashboard:'M3 3h7v9H3z M14 3h7v5h-7z M3 16h7v5H3z M14 12h7v9h-7z',
  folder:'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M3 10h18',
  layers:'M12 3 2 8l10 5 10-5z M2 12l10 5 10-5 M2 16l10 5 10-5',
@@ -94,7 +95,8 @@ function sizeBars(root){
 }
 let data,idx=0,filter='all',pageKey='overview',timer,fx=6.7017;
 let range='all',modelFilter='',loading=false,zoom=0;
-let metric='n',chartVisible=saved('chart','open')!=='closed';
+const savedMetrics={overview:'remaining',history:'n'};
+let metric='remaining',chartVisible=saved('chart','open')!=='closed';
 const isProjects=()=>pageKey==='projects'||pageKey==='models';
 try{const value=Number(localStorage.getItem('quota_fx'));if(value>=.01&&value<=1000)fx=value}catch{}
 const labels={pro:'Pro 200',prolite:'Pro 100',team:'Team',business:'Business',plus:'Plus',pro_max:'Pro 500',unknown:'未识别套餐'};
@@ -147,7 +149,7 @@ function ledgerDetail(r){
 
 
 function modal(title,html,kind=''){
- closeTools();$('modal').dataset.view=kind;
+ closeTools();hideFilterPanel();$('modal').dataset.view=kind;
  $('tip').hidden=true;$('title').textContent=title;$('content').innerHTML=html;if(!$('modal').open)$('modal').showModal();$('modal').scrollTop=0;
 }
 function details(r){
@@ -157,20 +159,20 @@ function details(r){
    const x=t=>10+500*(t-r.first)/Math.max(1,r.last-r.first),y=pc=>111-pc;
    graph='<svg viewBox="0 0 520 122" role="img" aria-label="已用百分比随时间变化">'+[11,61,111].map(h=>'<path d="M10 '+h+'H510" stroke="#e4e4e7"/>').join('')+points.slice(1).map((m,i)=>`<path d="M${x(points[i].t)} ${y(points[i].pc)} L${x(m.t)} ${y(m.pc)}" stroke="${m.valid?'#0891b2':m.delta?'#d97706':'#bcc7d9'}" ${m.valid||!m.delta?'':'stroke-dasharray="4 3"'} stroke-width="2.5"><title>${dt(m.t)} · ${m.pc}%</title></path>`).join('')+'</svg>';
  }
- const estimate=r.est?line('每 1% 平均 Token',tok(r.est.n/100))+line('满周 Token 估算',tok(r.est.n))+line('满周 API 等值',money(r.est.usd))+(active(r)?line('剩余 Token 估算',tok(r.est.n*(100-r.pc)/100)):''):'<p>本轮尚无完整的 1% 区间。取得第 1 个有效样本后自动显示估算。</p>';
+ const estimate=r.est?line('每 1% 平均 Token',tok(r.est.n/100))+line('满周 Token 估算',tok(r.est.n))+line('满周 API 等值',money(r.est.usd))+(active(r)?line('剩余 Token 估算',tok(r.est.n*(100-r.pc)/100)):''):'<p>等待首个完整的 1% 区间。</p>';
  const gaps=points.filter(m=>m.delta&&!m.valid).map(m=>dt(m.t)+'　'+(m.pc-m.delta)+'% → '+m.pc+'%');
- modal(plan(r)+' · '+dt(r.start)+(r.rollingZero?' 首见归零':' 重置'),`<div class="between"><h3>${active(r)?'本轮':'周期'}用量</h3>${tag(r)}</div>
- ${line('记录到的 Token',a.requests?num(a.n):'暂无本机调用')}${line('标准 API 等值',money(a.requests?amount(a):null)+(a.requests&&amount(a)!=null?'（$'+neat(a.usd)+'）':''))}${a.write?line('若普通输入全按 30 分钟缓存写入',money(a.usd+a.write)):''}
+ modal(plan(r)+' · '+dt(r.start)+(r.rollingZero?' 首见归零':' 重置'),`<h3>${active(r)?'本轮':'周期'}用量</h3>
+ ${line('本机 Token',a.requests?num(a.n):'暂无本机调用')}${line('API 等值（估算）',money(a.requests?amount(a):null)+(a.requests&&amount(a)!=null?'（$'+neat(a.usd)+'）':''))}${a.write?line('按 30 分钟缓存写入估算',money(a.usd+a.write)):''}
  ${line('本轮观测区间',dt(r.first)+' — '+dt(r.last))}${line('原定重置时间',r.rollingZero?.pending?'结束时间尚未固定':stamp(r.end))}
  ${r.rollingZero?'<div class="plotdetail"><b>首次观测归零 '+stamp(r.first)+'</b><p>截至 '+dt(r.rollingZero.last)+'，共 '+r.rollingZero.count+' 次官方读数为 0%，预计结束时间随查询移动，已合并为一轮。首次观测时间可能晚于实际重置。'+(r.rollingZero.pending?'等待固定的结束时间。':'按固定结束时间回推，计时起点为 '+stamp(r.end-604800000)+'。')+'</p></div>':''}
  <div class="plotdetail">${line('累计已用比例',r.from+'% → '+r.pc+'%')}${graph}<div class="between hint"><span>${dt(r.first)}</span><span>${gaps.length?'橙色虚线不参与估算':''}</span><span>${dt(r.last)}</span></div></div>
- ${r.inferred?'<p class="mergeNote">本轮含跨会话推断合并的记录，可关闭合并查看原始分组。</p>':''}${ledgerDetail(r)}<h3>${quality(r)}</h3>${line('有效样本',r.span+' 个百分点')}${estimate}
- <p>${r.missed?'已排除 '+r.missed+' 个百分点。':''}${r.reversals?'忽略了 '+r.reversals+' 条低于已见进度的读数，相关调用仍计入用量。':''}${gaps.length?'跳变或长间隔<br>'+gaps.join('<br>'):''}</p>
+ ${r.inferred?'<p class="mergeNote">含推断合并的记录。</p>':''}${ledgerDetail(r)}<h3>${quality(r)}</h3>${line('有效样本',r.span+' 个百分点')}${estimate}
+ <details class="rule"><summary>采样与缺口</summary>${line('有效 / 跳过',r.span+' / '+r.missed+' 个百分点')}<p>${r.missed?'已排除 '+r.missed+' 个百分点。':''}${r.reversals?'忽略了 '+r.reversals+' 条低于已见进度的读数，相关调用仍计入用量。':''}${gaps.length?'跳变或长间隔<br>'+gaps.join('<br>'):''}</p></details>
  <h3>模型与费用</h3>${r.models.map(([m,k])=>line(esc(m),tok(k.n)+' · '+money(amount(k)))).join('')}
  ${line('自动审查（另计）',num(r.review))}${line('未定价 Token（不含审查）',num(a.unknown))}
  ${line('普通输入 / 缓存输入',num(a.i)+' / '+num(a.c))}${line('输出（含推理）',num(a.o))}${line('长上下文 / 全部请求',a.long+' / '+a.requests)}
  <h3>每日用量</h3>${r.days.map(([d,k])=>line(d,tok(k.n)+' · '+money(amount(k)))).join('')}
- <p>可信度仅按样本量分档。只统计本机可见记录。API 费用按标准速度折算，实际共享额度也可能用于其他设备、ChatGPT 或快速模式。</p>`,'detail');
+`,'detail');
 }
 function audit(){
  const m=data.meta,r=list()[0];
@@ -186,22 +188,23 @@ function audit(){
  const account=r?'<h3>所选账号</h3>'+line('额度来源',liveStatus(r))+
    line('最近官方读数',r.lastOfficial?stamp(r.lastOfficial):'暂无')+
    line('最近本机调用',r.lastLocal?stamp(r.lastLocal):'暂无'):'';
- modal('数据检查',table+account+'<p>本机用量可能与账号总消耗不同。未归入周窗口的请求仍可能计入项目用量。</p>'+
+ modal('数据检查',table+account+'<p>无周窗口的请求仍可计入项目。</p>'+
    '<button class="link" id="moreHelp">查看统计口径 '+icon('arrow')+'</button>','audit');
 }
 function help(){
+ const section=(title,html)=>'<details class="rule"><summary>'+title+'</summary>'+html+'</details>';
  const m=data?.meta;
- modal('统计口径与汇率',`<h3>折算汇率</h3><form id="settings" class="toolbar"><label>1 美元 = <input aria-label="美元兑人民币" id="fx" type="number" min="0.01" max="1000" step="0.0001" value="${fx}" required> 元</label><button class="btn primary">保存</button></form>
- <p>默认采用 2026 年 12 月 28 日的 6.7017，不联网获取汇率。修改后统一重算历史金额。</p>
- <h3>官方额度与本机 Token</h3><p>桌面版通过已登录的 Codex CLI，每分钟读取官方七天窗口，按匿名账号标识和重置时刻匹配本机用量。可在「设置与更新」关闭官方同步或通知。缺少 CLI、未登录或请求失败时保留最后读数并继续统计本机。官方读数不提供固定 Token 上限。</p><p>速度取最近 60 分钟内连续观测的平均值，至少 10 分钟，跨越 15 分钟的断点不外推。非本机消耗也会影响耗尽时间。历史剩余取末次观测，未用等值只作估算。环比为两轮估算 Token 的变化，不能单独用于判断官方增减配额。</p><h3>怎样识别一次重置</h3><p>综合官方读数和本机 Codex 会话及压缩归档的七天窗口。用原定结束时间减去七天推算起点，允许结束时间有两分钟偏差。相同窗口只记一次。如果同一账号和套餐的旧窗口在 15 分钟内恢复，且前后已用比例均为正、进度没有回退，期间随查询时间滚动的无调用归零预估不单列为重置。提前刷新、升级套餐也可能产生新窗口，记录不能说明具体原因。页面按最后记录区分账号，团队用量单列。</p>
- <h3>满周估算为什么会变化</h3><p>统计百分比每次完整上升 1 点期间的本机 Token。排除首尾残段、不连续的跳变、超过 3 小时或没有可计量调用的区间。有效段合计除以百分点数再乘 100 得到满周估算。有 1 个有效百分点就开始估算。1 至 4 点可信度低，5 至 19 点可信度中等，20 点及以上可信度较高。可信度仅根据样本量分档，不能保证误差范围。跳过点数超过有效样本的四分之一时，标为「缺口较多」。这些阈值是本看板的筛选规则。</p>
- <p>共享额度可能包含网页端或其他设备消耗，快速模式和缓存也会影响可用量。即使样本充足，推算仍可能偏离实际。自动审查只单列，不计入图表与费用。</p>
- <h3>价格与数据来源</h3><p>按每次请求分别计算普通输入、缓存输入和输出。API 等值参照 2026 年 12 月 28 日标准美元价，输入超 27.2 万按长上下文计价。基准不含额外缓存写入、工具等费用，不代表实际账单或赠送余额。未知模型只统计 Token。</p>
- <p><a href="https://developers.openai.com/api/docs/pricing" target="_blank" rel="noreferrer">API 价格</a>　<a href="https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits" target="_blank" rel="noreferrer">共享额度说明</a></p>
- ${m?line('扫描文件 / 无法读取',m.files+' / '+m.skipped)+line('异常记录 / 跨会话重复',m.errors+' / '+m.duplicates)+line('无法归入周窗口的请求',m.unplaced):''}<p>历史保存在本机。缓存保存统计字段，不保存对话正文和密钥。时间均为北京时间。</p>`);
+ modal('统计口径与汇率',`<form id="settings" class="toolbar"><label>1 美元 = <input aria-label="美元兑人民币" id="fx" type="number" min="0.01" max="1000" step="0.0001" value="${fx}" required> 元</label><button class="btn primary">保存</button></form>
+ <p class="hint">本机汇率 · 保存后重算历史金额</p>
+ ${section('账号与用量范围','<p>额度按所选账号的七天窗口统计，优先采用近期匹配的官方读数。桌面版通过已登录的 Codex CLI 每分钟读取一次。官方未提供固定 Token 上限。</p><p>已用 Token 只计本机本轮。今日按北京时间零点起、同一账号所有可见周期合计，跨重置时可以高于本轮。自动审查另计。</p><p>项目与模型分析跨账号统计本机已登记项目，含归档。关闭「含推断工作树」可排除仅按目录名匹配的旧记录。'+(data?.projects?.status==='ok'?'当前未归属项目的用量为 '+num(data.projects.excluded)+' Token。':'')+'</p>')}
+ ${section('时间、趋势与缓存','<p>日期按北京时间，周一为每周起点。今天按自然小时统计，近 24 小时以最近扫描为终点向前分 24 段。其他范围最多 31 天按日、最多 180 天按周，更长按月。点击柱形查看该段项目和模型。</p><p>活跃项目按时段内有用量的项目去重。缓存命中率 = 缓存输入 ÷ 全部输入。无输入或缺少分项时显示破折号，未记录到用量的完整时段显示 0。旧快照没有小时数据时仅提供日期。</p>')}
+ ${section('重置与预计用完时间','<p>按窗口结束时间减七天推算起点，允许两分钟偏差。滚动的官方 0% 预估合并为一轮。如果同账号同套餐 15 分钟内回到同一有效旧窗口，前后已用均为正且进度不回退，期间无调用的滚动归零预估不单列。原始读数保留。</p><p>耗尽时间按最近 60 分钟内的连续读数估算，至少需要 10 分钟，跨 15 分钟的中断不外推。历史剩余取最后读数。其他设备或共享额度会影响预测。</p>')}
+ ${section('满周估算与可信度','<p>满周估算 = 有效区间的本机 Token 合计 ÷ 有效百分点数 × 100。只取完整连续的 1% 区间，排除首尾残段、跳变、超过 3 小时以及没有本机调用的区间。</p><p>1–4 点可信度低，5–19 点中等，20 点起较高。跳过点数超过有效样本的四分之一时标记缺口。环比按两轮满周估算比较。</p><p>今日占周额度 = 所选账号今日在本轮匹配到的项目用量 ÷ 本轮满周估算。重置前用量不计入。分组由筛选设置指定。</p>')}
+ ${section('金额与定价','<p>按每次请求的普通输入、缓存输入和输出，以 2026 年 12 月 28 日的标准美元单价折算。输入超过 27.2 万按长上下文计价。不含加速、工具和额外缓存写入。未知价格只计 Token，费用占比仅含已定价模型。</p><p>默认汇率 6.7017，不联网取汇率。API 等值是估算，并非账单。</p><p><a href="https://developers.openai.com/api/docs/pricing" target="_blank" rel="noreferrer">API 价格</a>　<a href="https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits" target="_blank" rel="noreferrer">共享额度说明</a></p>')}
+ ${section('本机数据与隐私','<p>历史和设置保存在本机，计量缓存不含对话正文或密钥。导出的快照和 CSV 含有本机项目名，请妥善保管。</p>'+(m?'<button id="auditFromHelp" class="link">数据检查 '+icon('arrow')+'</button>':''))}`,'method');
+ if($('auditFromHelp'))$('auditFromHelp').onclick=audit;
  $('settings').onsubmit=e=>{e.preventDefault();fx=Number($('fx').value);try{localStorage.setItem('quota_fx',fx)}catch{}$('modal').close();if(data)render()};
 }
-
 const workspacePicker=(()=>{
  const selector=$('account'),button=$('manageGroups'),key='quota-workspaces-v1';
  let prefs={showUnknown:false,merge:true,names:{}},all=[],source=null;
@@ -223,7 +226,7 @@ const workspacePicker=(()=>{
    return (name||type+suffix)+' · '+p;
  }
  function setSource(newData,resumeOwner){
-   const prev=list()[0];
+   const prev=source?.meta.preview&&!newData.meta.preview&&idx===0?null:list()[0];
    source=newData;
    const split=!prefs.merge&&newData.originalTeams?.length>0;
    all=split?newData.accounts.filter(a=>kind(a)!=='team').concat(newData.originalTeams):newData.accounts.slice();
@@ -242,11 +245,11 @@ const workspacePicker=(()=>{
    selector.title=list().length?title(list()):'账号分组';
  }
  function edit(){
-   modal('管理账号分组','<p>自定义名称只保存在本设备，不会更改登录账号。留空可恢复默认名称。</p>'+
+   modal('管理账号分组','<p>本机别名，留空恢复默认。</p>'+
     '<form id="workspaceForm"><div id="workspaceNames"></div>'+
-    '<label class="between line wsToggle">显示未识别套餐的历史记录<input id="showUnknown" type="checkbox"></label>'+
-    '<label class="between line wsToggle">合并推断属于同一团队的记录<input id="inferTeam" type="checkbox"></label>'+
-    '<p id="inferExplain"></p><div class="between"><button type="button" class="link" id="defaultNames">清空自定义名称</button><button type="submit" class="btn primary">保存设置</button></div></form>');
+    '<label class="between line wsToggle">显示未识别套餐<input id="showUnknown" type="checkbox"></label>'+
+    '<label class="between line wsToggle">合并同团队推断记录<input id="inferTeam" type="checkbox"></label>'+
+    '<details class="rule"><summary>合并依据</summary><p id="inferExplain"></p></details><div role="alert" id="groupError"></div><div class="between"><button type="button" class="link" id="defaultNames">清空自定义名称</button><button type="submit" class="btn primary">保存设置</button></div></form>');
    const fields=[];
    for(const a of all){
      const row=document.createElement('label'),left=document.createElement('span'),input=document.createElement('input'),small=document.createElement('small');
@@ -268,7 +271,7 @@ const workspacePicker=(()=>{
      prefs.showUnknown=$('showUnknown').checked;prefs.merge=$('inferTeam').checked;
      for(const [k,input] of fields)prefs.names[k]=input.value.trim().slice(0,30);
      try{localStorage.setItem(key,JSON.stringify(prefs))}catch{
-       $('inferExplain').textContent='本机未能保存设置，请检查应用存储空间。';return;
+       $('groupError').textContent='本机未能保存设置，请检查应用存储空间。';return;
      }
      $('modal').close();setSource(source);render();
    };
@@ -297,11 +300,18 @@ function saveCsv(out,name){
 const pageInfo={
  overview:['额度概览','dashboard','剩余额度取当前账号的官方或本机最后读数。Token 是本机用量，人民币和满周数字为估算。点击剩余额度对比各轮剩余比例，可在图表菜单选择额度消耗趋势。选择柱形或表格行可查看对应周期。'],
  history:['历史记录','history','只列出当前账号已结束的周期。日期按首次观测归零或推算重置时间筛选，末次读数可能早于实际重置。'],
- projects:['项目用量','folder','今日、历史及累计用量覆盖本机全部账号的已登记项目。账号选择仅影响今日占周额度。项目列表默认按近 7 天用量排序，含今天。选择日历中的某天可按当天用量排列项目。'],
+ projects:['项目用量','folder','按时间、项目和模型查看本机已登记项目。可在筛选设置中调整金额、推断工作树、项目排序与周额度账号，或打开跨期汇总。'],
  models:['模型分析','layers','在已登记项目中按模型查看本机用量及项目分布。模型占比按选定时段计算。要比较某个模型在不同重置周期的表现，请用同模型对比。']
 };
 function syncHeading(){
  const [title,glyph]=pageInfo[pageKey],project=isProjects();
+ $('projectPrefs').hidden=!project;$('ledgerPrefs').hidden=project;
+ $('filterSettings').disabled=!data;
+ if(project)$('quotaPicker').append($('accountControl'));
+ else $('filters').insertBefore($('accountControl'),$('plan').closest('label'));
+ $('quotaPicker').hidden=!list().length;
+ $('extraFilters').disabled=!filteredPeriods().length;
+ $('export').querySelector('span').textContent=project?'导出跨期汇总':'导出周期记录';
  $('pageTitle').innerHTML=icon(glyph)+title;
  for(const b of document.querySelectorAll('.navlist [data-page]')){
    b.setAttribute('aria-pressed',String(pageKey===b.dataset.page));
@@ -315,15 +325,18 @@ function syncHeading(){
  $('clearFilters').hidden=project||!list().length||!(range!=='all'||filter!=='all'||modelFilter);
  $('filters').hidden=!project&&!list().length;
  $('range').title='按北京时间的重置日期筛选';
- $('export').title=project?'导出当前项目范围的逐日用量 CSV':'导出筛选后的完整周期记录 CSV';
+ $('export').title=project?'导出所选项目与模型的全部历史（含逐日用量）':'导出筛选后的完整周期记录 CSV';
  $('calendar').disabled=!data;
  $('export').disabled=project?!data?.projects?.items?.length:!filteredPeriods().length;
  document.body.dataset.page=pageKey;
 }
 function navigate(key){
  if(!Object.hasOwn(pageInfo,key))return;
- closeTip();closeTools();
- const previous=pageKey;pageKey=key;
+ closeTip();closeTools();hideFilterPanel();
+ const previous=pageKey;
+ if(!isProjects())savedMetrics[previous]=metric;
+ pageKey=key;
+ if(!isProjects())metric=savedMetrics[key];
  if(isProjects())projectPage.switchTo(true,key==='models');
  else{
    if(previous==='projects'||previous==='models')projectPage.switchTo(false);
@@ -332,19 +345,42 @@ function navigate(key){
  }
  window.scrollTo(0,0);
 }
+function hideFilterPanel(){
+ $('filterPanel').hidden=true;$('filterSettings').setAttribute('aria-expanded','false');
+}
+function bindFilterPanel(){
+ $('filterSettings').onclick=()=>{
+   if(!$('filterPanel').hidden){hideFilterPanel();return}
+   closeTools();closeTip();
+   $('filterPanel').hidden=false;$('filterSettings').setAttribute('aria-expanded','true');
+ };
+ $('closeFilters').onclick=hideFilterPanel;
+ $('resetLedger').onclick=()=>{hideFilterPanel();resetFilters()};
+ $('extraFilters').onclick=()=>{
+   hideFilterPanel();
+   if(!$('tableFilter'))return;
+   $('tableFilter').scrollIntoView({block:'nearest'});
+   requestAnimationFrame(()=>openTools('tableFilter'));
+ };
+ $('audit').onclick=audit;
+ document.addEventListener('pointerdown',e=>{if(!e.target.closest('#filterPanel,#filterSettings'))hideFilterPanel()});
+ document.addEventListener('keydown',e=>{
+   if(e.key==='Escape'&&!$('filterPanel').hidden){hideFilterPanel();$('filterSettings').focus()}
+ });
+}
 function status(busy,err){
  const f=data?.meta.feed,r=list()[0];
  const official=f?.status==='ok'&&r?.source==='official'&&r.lastOfficial===f.at;
  const failed=!!err||f&&['storage','offline','unavailable','unsupported','missing'].includes(f.status);
- const label=embedded?'离线快照':err?'连接中断':busy?'正在同步':official?'双源同步':f?.status==='off'?'官方同步已关闭':failed?'仅本机记录':'本机记录';
- $('status').innerHTML='<i class="dot '+(failed?'warning':busy?'working':official?'online':'')+'"></i>'+label;
- $('status').title=err?'本次读取失败，保留最近数据':r?liveStatus(r):feedLabel[f?.status]||'本机记录';
- $('reload').disabled=!!busy;$('reload').classList.toggle('busy',!!busy);
- if(data){
-   const time=stamp(data.meta.updated);
-   $('asof').textContent=time.slice(11)+' 更新';
-   $('asof').title=time+' · 北京时间'+(r?' · '+liveStatus(r)+' · 本机最近调用 '+(r.lastLocal?stamp(r.lastLocal):'暂无'):'');
- }
+ const age=data?Math.max(0,Math.floor((Date.now()-data.meta.updated)/60000)):0;
+ const recent=age===0?'刚刚同步':age<60?age+' 分钟前':stamp(data.meta.updated).slice(11,16);
+ const label=embedded?'离线快照':err?'重试同步':data?.meta.preview?'上次数据':busy?'同步中':failed?'仅本机':official?recent:age?recent:'本机已更新';
+ const detail=err?'连接中断，点击重试':(r?liveStatus(r):'本机记录')+(data?' · '+stamp(data.meta.updated)+' 更新':'');
+ $('status').textContent=label;
+ $('reload').title=data?.meta.preview?stamp(data.meta.updated)+' 的本机汇总 · '+(busy?'正在重新读取':'点击重试'):detail+(embedded?'':' · 点击刷新');
+ $('reload').setAttribute('aria-label',embedded?label:label+'，点击刷新');
+ $('reload').classList.toggle('syncError',!!failed);
+ $('reload').disabled=!!busy||!!embedded;$('reload').classList.toggle('busy',!!busy);
 }
 function resetFilters(paint=true){
  filter='all';range='all';modelFilter='';zoom=0;
@@ -377,12 +413,10 @@ function render(){
  const M=data.meta;
  closeTip();closeTools();
  workspacePicker.refresh();syncFilters();syncHeading();
- if(window.quotaDesktop)syncBar();
+ if(window.quotaDesktop&&!M.preview)syncBar();
  else if(calendarOpen&&$('modal').open)paintCalendar();
  modelCompareUI.refresh();
  status(!!lastRead.busy,lastRead.error);
- $('foot').innerHTML='<span>'+[embedded?'离线快照':'本机统计','已扫描 '+num(M.files)+' 个文件','北京时间'].join('　·　')+'</span><button class="link" id="audit">数据检查 '+icon('arrow')+'</button>';
- $('audit').onclick=audit;
  if(isProjects()){projectPage.render();return}
  const periods=filteredPeriods(),r=periods[0];
  if(!r){
@@ -394,17 +428,17 @@ function render(){
  const expired=!active(r),isOld=now()-r.last>3600000;
  const notice=[
    active(r)&&100-r.pc<=20?'本轮额度仅剩 '+neat(100-r.pc)+'%':'',
-   r.isolated?(pageKey==='history'?'最近一轮有 ':'该周期有 ')+neat(r.isolated)+' 个百分点的官方增量无对应本机调用，已排除相关区间':'',
-   r===list()[0]&&expired?'该周期已到期，尚未读到下一轮记录':!expired&&isOld?'上次读数已超过一小时，百分比可能滞后':'',
-   M.errors+M.skipped?'有文件或记录未能读取，详见统计口径':'',
-   periods.some(x=>x.inferred)?'含跨会话推断合并，可在账号分组中还原查看':''
+   r.isolated?(pageKey==='history'?'最近一轮有 ':'该周期有 ')+neat(r.isolated)+' 点缺本机调用，已排除':'',
+   r===list()[0]&&expired?'周期结束，等待新读数':!expired&&isOld?'读数已超 1 小时':'',
+   M.errors+M.skipped?'部分记录未读取':'',
+   periods.some(x=>x.inferred)?'含推断合并':''
  ].filter(Boolean);
- const scoped=[modelFilter?'仅列出使用过 '+esc(modelFilter)+' 的周期，数值为整轮合计':'',
-   r!==list()[0]&&pageKey==='overview'?'指标为筛选结果中最近一轮，重置时间 '+stamp(r.start).slice(0,16):''].filter(Boolean);
- const notes=(notice.length?'<div class="notice">'+icon('info')+notice.join('。')+'。</div>':'')+
-   (scoped.length?'<div class="scopeNote">'+scoped.join('。')+'。</div>':'');
+ const scoped=[modelFilter?'含 '+esc(modelFilter)+' · 整轮合计':'',
+   r!==list()[0]&&pageKey==='overview'?'选中周期 '+stamp(r.start).slice(0,16):''].filter(Boolean);
+ const notes=(notice.length?'<div class="notice">'+icon('info')+notice.join(' · ')+'</div>':'')+
+   (scoped.length?'<div class="scopeNote">'+scoped.join(' · ')+'</div>':'');
  $('body').innerHTML=notes+(pageKey==='history'?historySummary(periods):overviewPanel(r))+tableFrame();
- if(pageKey!=='history')drawChart(periods);
+ drawChart(periods);
  renderTable(periods);
 }
 let lastRead={busy:true};
@@ -418,7 +452,7 @@ async function load(force=false){
    $('error').textContent=s.error||'';
    // Leave an open filter form intact during the background poll. The next poll
    // retrieves the same revision because the acknowledged timestamp stays unchanged.
-   if(s.data&&s.data.meta.updated!==data?.meta.updated&&(!tool||force)){
+   if(s.data&&(s.data.meta.updated!==data?.meta.updated||data?.meta.preview&&!s.data.meta.preview)&&((!tool&&$('filterPanel').hidden&&!projectPage.isEditing())||force)){
      const changed=s.data.accounts[0]?.[0]?.id!==data?.accounts[0]?.[0]?.id;
      const x=$('scroll')?.scrollLeft,wrap=$('tableScroll'),left=wrap?.scrollLeft,top=wrap?.scrollTop;
      const restore=!data&&s.projectTab;
@@ -442,7 +476,7 @@ async function load(force=false){
  }finally{loading=false;timer=setTimeout(()=>load(),wait)}
 }
 function initDashboard(){
- addIcons(document);sideBar();bindTable();bindCharts();
+ addIcons(document);sideBar();bindFilterPanel();bindTable();bindCharts();
  $('pageHelp').onclick=()=>modal(pageInfo[pageKey][0]+'说明','<p>'+pageInfo[pageKey][2]+'</p><button class="link" id="moreHelp">查看统计口径 '+icon('arrow')+'</button>','guide');
  $('content').addEventListener('click',e=>{if(e.target.closest('#moreHelp'))help()});
  $('help').onclick=help;$('close').onclick=()=>$('modal').close();
@@ -457,8 +491,8 @@ function initDashboard(){
    };
  }
  for(const btn of document.querySelectorAll('.navlist [data-page]'))btn.onclick=()=>navigate(btn.dataset.page);
- $('reload').onclick=()=>load(true);$('reload').hidden=!!embedded;
- $('export').onclick=()=>isProjects()?projectPage.download():exportPeriods(tablePeriods());
+ $('reload').onclick=()=>load(true);
+ $('export').onclick=()=>{hideFilterPanel();return isProjects()?projectPage.download():exportPeriods(tablePeriods())};
  window.addEventListener('scroll',closeTip,true);
  window.addEventListener('resize',closeTip);
  syncHeading();

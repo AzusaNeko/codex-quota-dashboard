@@ -8,9 +8,19 @@ function resetTable(){
  for(const key in tabs)tableSearch[key]='';
 }
 function historySummary(periods){
- const total=periods.reduce((sum,r)=>sum+r.tally.n,0),latest=periods[0];
- const info=[['已结束周期',periods.length+' 轮'],['本机累计 Token',periods.some(r=>r.tally.requests)?tok(total):'—'],['最近一轮末次剩余',residual(latest)],['最近已结束周期起点',dt(latest.start)]];
- return '<section class="panel historySummary">'+info.map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join('')+'</section>';
+ const latest=periods[0],sum=k=>periods.reduce((n,r)=>n+r.tally[k],0);
+ const tokens=sum('n'),requests=sum('requests'),cached=sum('c'),input=sum('i')+cached;
+ const tiles=[
+   ['n','累计 Token',requests?tok(tokens,true):'—','本机已结束周期的 Token 合计',num(tokens)+' Token'],
+   ['requests','请求次数',requests?num(requests):'—','只统计本机已计量的有效调用'],
+   ['cache','缓存命中率',input?pct(cached/input):'—','合计缓存输入 ÷ 合计输入'],
+   ['remaining','末轮剩余',residual(latest),'最近已结束周期的末次剩余读数',stamp(latest.start)+' 重置 · '+stamp(latest.last)+' 记录']
+ ];
+ return `<section class="panel analysis" aria-label="历史周期指标"><div class="kpis">
+   ${tiles.map(([id,name,value,hint,title])=>metricTile({id,name,value,hint,title:title||hint,selected:id===metric})).join('')}
+   </div>${chartDivider('toggleChart','plot',chartVisible)}
+   <div id="overviewTools" class="chartTools between"><h2 id="chartName"></h2><span class="peak">最近重置 ${dt(latest.start)}</span></div>
+   <div id="plot"></div></section>`;
 }
 function periodMatch(r){
  if(sampleFilter==='valid')return !!r.est;
@@ -124,7 +134,8 @@ function renderTable(periods=filteredPeriods()){
  const fields=columns[detailTab].filter(c=>shown[detailTab].has(c[0]));
  $('tableHead').innerHTML='<tr>'+fields.map(([key,name,get,,align])=>{
    const selected=key===sortKey,attrs=selected?' aria-sort="'+(direction==='desc'?'descending':'ascending')+'"':'';
-   const label=get?'<button data-sort="'+key+'">'+name+(selected?icon(direction==='desc'?'down':'up'):'')+'</button>':name;
+   const hint=key==='money'||key==='weekMoney'?' title="人民币估算 · 1 美元 = '+fx+' 元"':key==='share'?' title="按选中周期全部模型的用量计算"':'';
+   const label=get?'<button data-sort="'+key+'"'+hint+'>'+name+(selected?icon(direction==='desc'?'down':'up'):'')+'</button>':name;
    return '<th class="'+(align==='leading'?'':'num')+'"'+attrs+'>'+label+'</th>';
  }).join('')+'<th class="rowArrow"><span class="srOnly">详情</span></th></tr>';
  pageNumber=Math.min(pageNumber,Math.max(0,Math.ceil(rows.length/chunkSize)-1));
@@ -137,14 +148,14 @@ function renderTable(periods=filteredPeriods()){
  }).join('')||'<tr><td class="empty" colspan="'+(fields.length+1)+'">'+(activeFilter?'没有符合筛选条件的明细。':'所选周期没有本机模型记录。')+'</td></tr>';
  sizeBars($('rows'));
  const extra=detailTab==='mix'?'<div class="legend">'+[['c','缓存输入'],['i','普通输入'],['o','模型输出']].map(([k,n])=>'<span><i class="series usage-'+k+'"></i>'+n+'</span>').join('')+'</div>':
-   isModel?'<span>所选 '+a.length+' 个周期 · 占比按全部模型的本机用量计算</span>':'';
+   '';
  const sub=$('tableSub');sub.hidden=!(activeFilter||extra);
  sub.innerHTML=extra+(activeFilter?'<button class="link" id="clearTableFilter">清除明细筛选 '+icon('close')+'</button>':'');
  const paging=rows.length>chunkSize?'<div class="toolbar"><button class="iconbtn" id="prevPage" aria-label="上一页" '+(!pageNumber?'disabled':'')+'>'+icon('chevron')+'</button>'+
    (pageNumber+1)+' / '+Math.ceil(rows.length/chunkSize)+'<button class="iconbtn" id="nextPage" aria-label="下一页" '+(start+chunkSize>=rows.length?'disabled':'')+'>'+icon('chevron')+'</button></div>':'';
  const qualityNote=detailTab==='records'&&rows.some(r=>r.est&&gapWarning(r))?'　* 样本缺口较多':'';
- $('tableBottom').innerHTML='<span>共 '+num(rows.length)+' 条'+qualityNote+'</span>'+paging+
-   '<span>API 等值为估算 · 汇率 '+fx+'</span>';
+ $('tableBottom').hidden=!paging&&!qualityNote;
+ $('tableBottom').innerHTML='<span>'+qualityNote+'</span>'+paging;
 }
 function modelDetail(row){
  if(!row)return;

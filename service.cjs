@@ -57,7 +57,7 @@ function signalNotice(body,cmd='signals'){
  if(!leaving&&prefs.tibo&&prefs.tiboAlerts!==false)notice(cmd==='signals'?'Codex 公开重置消息':'Codex 账号重置',body,cmd);
 }
 function alerts(){
- if(prefs.alerts===false||leaving)return;
+ if(prefs.alerts===false||leaving||state.data?.meta.preview)return;
  const r=selectedPeriod();if(!r)return;
  prefs.warned??={};
  const a=alertFor(r,prefs.warned,Date.now());if(!a)return;
@@ -85,7 +85,8 @@ function barData(){
  const plan=({pro:'Pro 200',prolite:'Pro 100',team:'Team',business:'Business',plus:'Plus',pro_max:'Pro 500'})[r?.plan]||'Codex';
  const signal=n&&n.status!=='disabled'?{status:n.status,active:n.active?{target:n.active.target,when:n.active.when}:null}:null;
  const notice=signalCell(n);
- const expired=r&&r.end<=Date.now(),stale=r&&Date.now()-r.last>3600000;
+ const preview=state.data?.meta.preview===true;
+ const expired=r&&r.end<=Date.now(),stale=r&&(preview||Date.now()-r.last>3600000);
  const cells=[
  [plan+(r?(r.source==='official'&&!stale?' · 官方':' · 本机'):''),r?(expired||stale?'上次 ':'剩余 ')+(100-r.pc)+'%':state.error?'读取失败':state.busy?'正在读取':'暂无记录'],
  ['已用 Token',r?number(r.tally.n):'—'],
@@ -93,8 +94,8 @@ function barData(){
  ['API 等值',!r||r.tally.unknown===r.tally.n?'—':'¥'+Math.round(r.tally.usd*fx).toLocaleString('zh-CN')],
  [expired?'原定重置':'预计重置',r?.rollingZero?.pending?'待确定':r?stamp(r.end):'—']];
  if(notice)cells.push(notice);
- send('bar',{cells,plan,fx,signal,r:r?{pc:r.pc,tally:r.tally,est:r.est,span:r.span,missed:r.missed,source:r.source,pace:r.pace,last:r.last,end:r.end}:null,
-   tip:(r?plan+' 剩余 '+(100-r.pc)+'% · '+(r.pace?'消耗 '+r.pace.rate.toFixed(1)+' 点/时 · ':'')+'最后记录 '+stamp(r.last):'Codex 额度看板'),
+ send('bar',{cells,plan,fx,signal,r:r?{pc:r.pc,tally:r.tally,est:r.est,span:r.span,missed:r.missed,source:r.source,pace:preview?null:r.pace,last:r.last,end:r.end,preview}:null,
+   tip:preview?'上次数据 · 正在重新读取':(r?plan+' 剩余 '+(100-r.pc)+'% · '+(r.pace?'消耗 '+r.pace.rate.toFixed(1)+' 点/时 · ':'')+'最后记录 '+stamp(r.last):'Codex 额度看板'),
    warn:!!(r&&(expired||stale||r.pc>=90||state.error)),error:!!state.error});
 }
 async function safeFetch(input,options){
@@ -162,6 +163,7 @@ input.on('line',async line=>{
  catch{if(msg?.id)send('error','无法处理此操作',msg.id)}
 });
 input.on('close',stop);process.on('SIGTERM',stop);process.stdout.on('error',stop);
+state.data=require('./scan.cjs').dashboardCache(source,userData,'desktop').read();
 startFeed();
 news=monitor({file:path.join(userData,'public-signals-v1.json'),offline,enabled:prefs.tibo===true,alerts:prefs.tiboAlerts!==false,
  fetcher:(...args)=>fetch(...args),notify:signalNotice,publish:s=>{send('signals',s);barData()}});

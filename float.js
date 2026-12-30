@@ -31,7 +31,7 @@ bridge.update(({r,plan,fx,error,signal,cells})=>{
  }
  $('plan').style.setProperty('--left',(r?Math.min(100,Math.max(0,100-r.pc)):0)+'%');
  if(!r){$('left').textContent=error?'读取失败':'暂无记录';return}
- const expired=r.end<=Date.now(),stale=Date.now()-r.last>3600000;
+ const expired=r.end<=Date.now(),stale=r.preview||Date.now()-r.last>3600000;
  const fmt=t=>new Date(t+28800000).toISOString().slice(5,16).replace('-','/').replace('T',' ');
  $('name').textContent=plan+(r.source==='official'&&!stale?' · 官方':' · 本机');
  $('left').textContent=(expired||stale?'上次 ':'剩余 ')+(100-r.pc)+'%';

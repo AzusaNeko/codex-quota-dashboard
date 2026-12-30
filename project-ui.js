@@ -2,12 +2,12 @@ const projectPage=(()=>{
  const host=$('projectPane'),M=projectMath;
  let key='all',period='half',mode='total',day='',include=true,query='',enabled=false;
  let summary,focus,chart,today,resize,showCost=false,weekUsage,accountLabel;
- function weekLine(key,model='',headline=false){
+ function weekLine(key,model=''){
    const {n,pc}=weekUsage.read(key,model);
    const value=pc==null?(weekUsage.available?'样本不足':'暂无数据'):pc>0&&pc<.01?'＜0.01%':pc.toFixed(2)+'%';
    const detail=accountLabel+' · '+(pc==null?'本轮暂无足够的满周估算样本':
      '今日在本轮匹配到 '+num(n)+' Token ÷ 估算满周 '+num(Math.round(weekUsage.full))+' Token。仅估算本机已匹配用量。');
-   return '<small class="pWeekShare" title="'+esc(detail)+'">'+(headline&&pc==null?'—':(pc>0&&pc>=.01?'约 ':'')+value)+'</small>';
+   return '<small class="pWeekShare" title="'+esc(detail)+'">'+((pc>0&&pc>=.01?'约 ':'')+value)+'</small>';
  }
  const amount=a=>a?.unknown&&a.unknown===a.n?null:(a?.usd||0)*fx;
  function costLabel(a){
@@ -20,199 +20,237 @@ const projectPage=(()=>{
    const detail=a?.unknown?'，其中 '+num(a.unknown)+' Token 未计价':'';
    return '<small class="pCost" title="标准 API 等值'+detail+'">'+costLabel(a)+'</small>';
  }
- let reverse=false,modelKey='';
  const modelName=m=>m==='unknown'?'未识别模型':m;
- let modelScope='total',byCost=false;
- const percent=r=>r==null?'—':r>0&&r<.001?'＜0.1%':(r*100).toFixed(1)+'%';
- function showModels(){
-   const scopes={total:['累计','',today],today:['今日',today,today],past:['历史','',M.shift(today,-1)],
-     range:['日历区间',chart.start,chart.stop],picked:['选中日 '+dateLabel(day),day,day]};
-   const [title,start,stop]=scopes[modelScope];
-   const {rows,total}=reverse?M.compareProjects(summary,start,stop,showCost&&byCost):M.compareModels(focus.price,start,stop,showCost&&byCost);
-   const dimension=reverse?'项目':'模型';
-   const exportTitle=reverse?'项目分布':'模型对比';
-   const rowLabel=(a,i)=>{
-     const name=reverse?a.name:modelName(a.model);
-     return '<button class="pDrill" data-row="'+i+'" title="'+(reverse?'查看项目':'查看模型')+' '+esc(name)+'">'+esc(name)+'</button>';
-   };
-   const note=showCost?' · 标准 API 等值 · 1 美元 ≈ '+fx+' 元':'';
-   const qty=n=>'<td class="num" title="'+num(n)+' Token">'+fmt(n)+'</td>';
-   const share=(v,style)=>'<td class="num"><div class="pShare '+style+'"><i><b data-bar-width="'+((v||0)*100)+'"></b></i>'+percent(v)+'</div></td>';
-   const grouped=$('pBreakdown');
-   grouped.innerHTML=`<summary>${reverse?'模型在各项目的分布':'模型分布'} <span>${rows.length} 个${dimension} · ${title} ${fmt(total.n)} Token${note}</span>${showCost&&total.unknown?'<strong>'+fmt(total.unknown)+' Token 未计价</strong>':''}</summary>
-   <div class="between pModelTools"><div class="pSegments">${Object.entries(scopes).map(([id,[caption]])=>'<button data-span="'+id+'" aria-pressed="'+(modelScope===id)+'">'+caption+'</button>').join('')}</div>
-   <div class="toolbar">${showCost?'<select aria-label="'+dimension+'排序" id="pOrder"><option value="n">按 Token 排序</option><option value="usd">按费用排序</option></select>':''}
-   <button id="pModelCSV" class="link" ${rows.length?'':'disabled'}>导出${exportTitle}</button></div></div>
-   <div class="tablewrap pModels${reverse?' pDistribution':''}"><table><thead><tr><th>${dimension}</th><th class="num">总 Token</th><th class="num">${reverse?'占该模型用量':'用量占比'}</th>${modelScope==='today'?'<th class="num">占周额度</th>':''}${showCost?'<th class="num">API 等值</th><th class="num">费用占比</th>':''}<th class="num">普通输入</th><th class="num">缓存输入</th><th class="num">输出</th><th class="num">请求数</th></tr></thead>
-   <tbody>${rows.map((a,i)=>'<tr><td><span class="pRankNo">'+(i+1)+'</span>'+rowLabel(a,i)+'</td>'+qty(a.n)+share(a.share,'')+(modelScope==='today'?'<td class="num">'+weekLine(reverse?a.key:focus.key,a.model)+'</td>':'')+(showCost?'<td class="num">'+priceLine(a)+'</td>'+share(a.costShare,'inCost'):'')+
-     (a.requests?qty(a.i)+qty(a.c)+qty(a.o)+'<td class="num">'+num(a.requests)+'</td>':'<td colspan="4">缺少分项</td>')+'</tr>').join('')||'<tr><td class="empty" colspan="'+((showCost?9:7)+(modelScope==='today'?1:0))+'">该时段暂无用量</td></tr>'}</tbody></table></div>
-   <p>${esc(focus.name)} · ${start?(start===stop?stop:start+' 至 '+stop):'截至 '+stop} · ${reverse?'占比按该模型在本时段已归属项目的 Token 合计计算，仅列出有用量的项目。':'总 Token 包含普通输入、缓存输入和输出。'}${showCost?'费用占比仅计已定价模型，按标准价逐次折算，含长上下文差价，不含加速、工具和额外缓存写入费。非实际扣款。':''}</p>`;
-   sizeBars(grouped);
-   for(const b of grouped.querySelectorAll('[data-row]'))b.onclick=()=>{
-     const row=rows[Number(b.dataset.row)];
-     if(reverse)pickProject(row.key);else pickModel(row.model);
-   };
-   for(const btn of grouped.querySelectorAll('[data-span]'))btn.onclick=()=>{modelScope=btn.dataset.span;showModels()};
-   if(showCost){
-     $('pOrder').value=byCost?'usd':'n';
-     $('pOrder').onchange=e=>{byCost=e.target.value==='usd';showModels()};
-   }
-   $('pModelCSV').onclick=()=>{
-     const csv=[['项目名称',reverse?'所选模型':'模型','范围','起始日','截止日','总Token',reverse?'占该模型已归属用量':'用量占比','普通输入','缓存输入','输出','请求数','含推断工作树']];
-     if(showCost)csv[0].push('API等值（元）','已计价费用占比','未计价Token','美元兑人民币汇率');
-     if(modelScope==='today')csv[0].push(...quotaColumns);
-     for(const a of rows){
-       const line=[reverse?a.name:focus.name,a.model,title,start,stop,a.n,(a.share*100).toFixed(4)+'%',...(a.requests?[a.i,a.c,a.o,a.requests]:['','','','']),include?'是':'否'];
-       if(showCost)line.push(amount(a)===null?'':amount(a).toFixed(4),a.costShare==null?'':(a.costShare*100).toFixed(4)+'%',a.unknown,fx);
-       if(modelScope==='today')line.push(...quotaFields(reverse?a.key:focus.key,a.model));
-       csv.push(line);
+ const fmt=v=>v?tok(v):'0';
+ const dateLabel=d=>d?d.slice(5).replace('-','/'):'—';
+ const dayValue=p=>p.days[day]||0;
+ const option=(v,s)=>'<option value="'+esc(v)+'">'+esc(s)+'</option>';
+ const orders=[['7','近 7 天用量'],['1','今日用量'],['30','近 30 天用量'],['last','最近活跃'],['default','项目原顺序']];
+ const ranges={today:'今日','24h':'近 24 小时','7':'近 7 天','30':'近 30 天',week:'本周',month:'本月',all:'全部时间',past:'今天以前',custom:'自定义日期',calendar:'热力图区间',picked:'选中日期'};
+ const storageKey='projectUsage.v1';
+ let reverse=false,modelKey='',projectOrder='7',fullNumbers=false;
+ let view,stat='n',visible=saved('usageChart')!=='closed',measured,rangeOptions,weekTitle='';
+ let settings={};
+ try{settings=JSON.parse(localStorage.getItem(storageKey))||{}}catch{}
+ if(orders.some(([id])=>id===settings.projectOrder))projectOrder=settings.projectOrder;
+ fullNumbers=settings.fullNumbers===true;
+ include=settings.include!==false;showCost=settings.showCost===true;
+ if(['half','year'].includes(settings.range)||/^\d{4}$/.test(settings.range||''))period=settings.range;
+ reverse=settings.reverse===true;
+ if(/^\d{4}-\d\d-\d\d$/.test(settings.day||''))day=settings.day;
+ const pagePrefs=(base,v)=>({
+   project:typeof v?.project==='string'?v.project:base.project,
+   model:typeof v?.model==='string'?v.model:base.model,
+   scope:Object.hasOwn(ranges,v?.scope)?v.scope:base.scope,
+   from:typeof v?.from==='string'?v.from:'',
+   to:typeof v?.to==='string'?v.to:''
+ });
+ const pages=[
+   pagePrefs({project:typeof settings.key==='string'?settings.key:'all',model:'',scope:'7'},settings.pages?.[0]),
+   pagePrefs({project:'all',model:settings.modelKey||'',scope:'all'},settings.pages?.[1])
+ ];
+ const current=()=>pages[Number(reverse)];
+ const quotaColumns=['周额度账号','今日在本轮计入Token','估算满周Token','今日占周额度（估算）'];
+ const results=createUsageTable(drill,heat,quotaFields,quotaColumns);
+ let initialized=false;
+ function remember(){
+   try{localStorage.setItem(storageKey,JSON.stringify({key:pages[0].project,range:period,day,include,showCost,reverse,
+     modelKey:pages[1].model,projectOrder,fullNumbers,pages}))}catch{}
+ }
+ function switchTo(show,byModel=reverse){
+   window.quotaDesktop?.tab(show);
+   enabled=show;host.hidden=!show;closeTip();results.close();resize?.disconnect();
+   if(!show)return;
+   const changed=byModel!==reverse;
+   reverse=byModel;pageKey=reverse?'models':'projects';
+   if(changed||!initialized){results.reset(primaryTab());stat='n'}
+   syncHeading();render(true);remember();window.scrollTo(0,0);
+ }
+ function primaryTab(){
+   const p=current();
+   return reverse?!p.model?'model':'project':p.project==='all'?'project':'model';
+ }
+ function drill(kind,row){
+   const target=kind==='model',p=pages[Number(target)],prior=current();
+   Object.assign(p,{scope:prior.scope,from:prior.from,to:prior.to,model:target?row.model:'',project:target?'all':row.key});
+   results.reset(target?'project':'model');
+   switchTo(true,target);
+ }
+ function chooseRange(scope){
+   const p=current();
+   p.scope=scope;
+   if(scope==='custom'){p.from=p.from||M.shift(today,-6);p.to=p.to||today}
+   if(scope==='picked'||scope==='calendar')results.reset('detail');
+   else results.reset(results.tab()==='heat'?primaryTab():results.tab());
+   remember();render(true);
+ }
+ function frame(){
+   initialized=true;
+   $('projectOrder').innerHTML=orders.map(([k,v])=>option(k,v)).join('');
+   $('projectOrder').onchange=e=>{projectOrder=e.target.value;remember();render()};
+   $('pCostToggle').onchange=e=>{showCost=e.target.checked;remember();render()};
+   $('pGuesses').onchange=e=>{include=e.target.checked;remember();render()};
+   $('pArchive').onclick=()=>{hideFilterPanel();archive()};
+   $('projectTools').addEventListener('change',e=>{
+     const p=current();
+     switch(e.target.id){
+       case 'pTime':chooseRange(e.target.value);return;
+       case 'pSelect':p.project=e.target.value;results.reset(p.project!=='all'?'model':'project');break;
+       case 'pModel':p.model=e.target.value;results.reset(p.model?'project':'model');break;
+       case 'pFrom':p.from=e.target.value;break;
+       case 'pTo':p.to=e.target.value;break;
+       default:return;
      }
-     return saveCsv(csv,exportTitle);
+     remember();render(true);
+   });
+   $('projectTools').onclick=e=>{
+     if(e.target.closest('#pReset')){
+       const p=current();
+       Object.assign(p,{scope:reverse?'all':'7',model:'',project:'all',from:'',to:''});
+       results.reset(primaryTab());stat='n';remember();render(true);
+     }
    };
+   host.addEventListener('click',e=>{
+     const b=e.target.closest('button');if(!b)return;
+     const {bin,hint,stat:id}=b.dataset;
+     if(bin!=null){usageChart.detail(view.bins[+bin],showCost);return}
+     if(hint){modal('指标说明','<p>'+usageChart.hints[hint]+'</p><button id="moreHelp" class="link">统计口径 '+icon('arrow')+'</button>','guide');return}
+     if(id){stat=id;visible=true}
+     else if(b.id==='pToggleChart')visible=!visible;
+     else return;
+     savePref('usageChart',visible?'open':'closed');drawTrend();
+   });
+   for(const ev of ['pointerover','focusin'])host.addEventListener(ev,e=>{
+     const b=e.target.closest('[data-bin]');if(b)usageChart.tip(b,view,stat);
+   });
+   for(const ev of ['pointerout','focusout'])host.addEventListener(ev,e=>{if(e.target.closest('[data-bin]'))closeTip()});
+   resize=new ResizeObserver(()=>{
+     if(measured?.plot.isConnected&&measured.plot.clientWidth)measured.layout();
+     const selected=$('pGrid')?.querySelector('[aria-pressed=true]');if(selected)keepVisible(selected);
+   });
+ }
+ function controls(models,catalog){
+   const p=current(),canRoll=catalog.recent?.updated===data.meta.updated;
+   if(!canRoll&&p.scope==='24h')p.scope='today';
+   const time=Object.entries(ranges).filter(([id])=>id!=='24h'||canRoll).map(([id,title])=>
+     option(id,id==='picked'?dateLabel(day)+' 当日':title)).join('');
+   const projects=M.pickerOrder(summary.list,today,projectOrder);
+   const project=`<label class="control pSelector" title="项目 · ${orders.find(o=>o[0]===projectOrder)[1]}">${icon('folder')}
+    <select id="pSelect" aria-label="查看项目">${option('all','全部项目')+projects.map(x=>option(x.key,x.name)).join('')}</select></label>`;
+   const model=`<label class="control pSelector" title="筛选模型">${icon('layers')}<select id="pModel" aria-label="查看模型">${option('','全部模型')+models.map(m=>option(m.model,modelName(m.model))).join('')}</select></label>`;
+   const custom=p.scope==='custom'?`<div class="pDates"><input type="date" id="pFrom" aria-label="开始日期" max="${today}"><span>至</span><input type="date" id="pTo" aria-label="截止日期" max="${today}"></div>`:'';
+   const reset=key!=='all'||modelKey||p.scope!==(reverse?'all':'7');
+   const share=weekUsage.read(focus.key);
+   weekTitle=accountLabel+' · 今日在本轮 '+(share.n==null?'暂无数据':num(share.n)+' Token')+' · '+(weekUsage.ready?'满周估算 '+tok(weekUsage.full)+' Token · '+quality(list()[0]):'样本不足');
+   const week=p.scope==='today'?'<button id="pQuota" class="pQuota" title="'+esc(weekTitle)+'">今日占周额度 '+weekLine(focus.key)+icon('info')+'</button>':'';
+   $('projectTools').innerHTML=`<label class="control">${icon('calendar')}<select id="pTime" aria-label="用量时间范围">${time}</select></label>${custom}
+    <span class="divider"></span>${reverse?model+project:project+model}
+    ${reset?'<button class="iconbtn" id="pReset" aria-label="重置筛选" title="重置筛选">'+icon('reset')+'</button>':''}
+    <span class="pScopeLabel" title="本机已登记项目，包含全部账号。仅周额度占比按所选账号计算">本机 · 全账号</span>${week}`;
+   $('pTime').value=p.scope;$('pSelect').value=key;$('pModel').value=modelKey;
+   $('pSelect').title=(key==='all'?'全部项目':focus.name)+' · '+orders.find(o=>o[0]===projectOrder)[1];
+   if($('pFrom')){$('pFrom').value=p.from;$('pTo').value=p.to}
+   if($('pQuota'))$('pQuota').onclick=()=>modal('今日占周额度','<p>'+esc(weekTitle)+'</p><p>按筛选设置中的账号估算，重置前的用量不计入。项目总量仍含全部本机账号。</p>','guide');
+ }
+ function drawTrend(){
+   closeTip();resize.disconnect();
+   measured=usageChart.draw(view,stat,reverse,visible);
+   if(measured)resize.observe(measured.plot);
+   if($('pScroller'))resize.observe($('pScroller'));
+ }
+ function render(resetScroll=false){
+   if(!enabled)return;
+   if(!initialized)frame();
+   closeTip();resize.disconnect();
+   const d=data?.projects;
+   $('pCostToggle').checked=showCost;$('pGuesses').checked=include;$('projectOrder').value=projectOrder;
+   $('pArchive').disabled=$('export').disabled=!d?.items?.length||d.status!=='ok';
+   if(!d||d.status!=='ok'||!d.items.length){
+     view=summary=null;$('projectTools').replaceChildren();
+     const msg=!data?'正在读取项目…':d?.status==='ok'?'暂无已登记项目':'项目索引不可用';
+     host.innerHTML='<div class="panel empty">'+msg+'</div>';return;
+   }
+   const priorDay=today,p=current();
+   today=usageView.stamp(data.meta.updated).slice(0,10);
+   const full=M.build(d,today,true);
+   const models=M.compareModels(full.all.price,'',today).rows;
+   if(!models.some(x=>x.model===p.model))p.model='';
+   if(!full.list.some(x=>x.key===p.project))p.project='all';
+   modelKey=p.model;key=p.project;
+   summary=modelKey||!include?M.build(d,today,include,modelKey):full;
+   focus=summary.list.find(x=>x.key===key)||summary.all;
+   accountLabel=$('account').selectedOptions[0]?.textContent||'无额度账号';
+   weekUsage=M.weekUsage(list()[0],data.meta.updated,include,modelKey);
+   const year=today.slice(0,4),dates=Object.keys(full.all.days).sort();
+   const years=[...new Set([year,...dates.map(s=>s.slice(0,4))])].sort().reverse();
+   rangeOptions=option('half','近 26 周')+option('year','近 365 天')+years.map(y=>option(y,y+' 年')).join('');
+   if(/^\d{4}$/.test(period)&&!years.includes(period))period='half';
+   chart=M.calendar(focus.days,today,period);
+   if(!day||day<chart.start||day>chart.stop||day===priorDay&&p.scope!=='picked')day=chart.stop;
+   controls(models,d);
+   const periodRange=usageView.range(p.scope,today,dates[0],{...chart,from:p.from,to:p.to,picked:day});
+   view=usageView.analyze(summary,d,periodRange,{updated:data.meta.updated,project:key,include,incomplete:!!(data.meta.errors||data.meta.skipped||!data.meta.files)});
+   if(!view){host.innerHTML='<div class="panel empty">请检查日期范围，截止日不能晚于今天。</div>';return}
+   if(stat==='usd'&&(!showCost||!reverse)||stat==='active'&&reverse&&showCost)stat='n';
+   const alert=[data.meta.errors||data.meta.skipped?'部分记录未读取':'',view.total.partial?'部分历史缺少分项':'',
+      showCost&&view.total.unknown?tok(view.total.unknown)+' Token 未定价':''].filter(Boolean).join(' · ');
+   const before=$('pDataScroll'),pos=before&&!resetScroll?[before.scrollLeft,before.scrollTop]:[0,0];
+   host.innerHTML='<div id="pContent">'+(alert?'<div class="notice">'+icon('info')+alert+'</div>':'')+
+     usageChart.panel(view,stat,reverse,showCost,visible)+'<section id="pResult" class="panel tablePanel"></section></div>';
+   drawTrend();
+   results.render({view,onHeat:()=>{p.scope='calendar';remember();render(true)},project:key,projectName:key==='all'?'全部项目':focus.name,model:modelKey,showCost,include,weekUsage,weekLine,scope:p.scope});
+   if($('pDataScroll')){$('pDataScroll').scrollLeft=pos[0];$('pDataScroll').scrollTop=pos[1]}
+ }
+ function heat(panel){
+   panel.insertAdjacentHTML('beforeend',`<div class="pHeat">
+     <div class="between pHeatHead"><span id="pCaption">${chart.keys.length} 个活跃日 · ${fmt(chart.total)} Token</span>
+       <div class="toolbar"><button id="pToday" class="btn">今天</button>
+         <label class="control">${icon('calendar')}<select id="pRange" aria-label="日历范围">${rangeOptions}</select></label></div>
+     </div>
+     <div class="pHeatBody"><div class="pCells">
+       <div id="pScroller"><div id="pGrid" class="pGrid ${chart.n>30?'pAnnual':''}"></div></div>
+       <div class="between pLegend"><button class="link" id="pAnalyzeRange">分析区间 ${icon('arrow')}</button>
+       <span>少 ${[0,1,2,3,4].map(l=>'<i class="pLevel'+l+'"></i>').join('')} 多</span></div>
+     </div><div id="pFocus"></div></div>
+     <div class="pDayActions toolbar"><button class="btn" id="pAnalyzeDay">查看当日用量</button><button class="btn" id="pRankProjects">当日项目排名</button></div>
+   </div>`);
+   $('pRange').value=period;
+   $('pRange').onchange=e=>{period=e.target.value;day='';remember();render(true)};
+   $('pToday').onclick=()=>{period='half';day=today;remember();render(true)};
+   $('pAnalyzeRange').onclick=()=>chooseRange('calendar');
+   $('pAnalyzeDay').onclick=()=>chooseRange('picked');
+   $('pRankProjects').onclick=()=>{mode='picked';query='';archive()};
+   $('pExport').disabled=!chart.keys.length;
+   $('pExport').onclick=()=>{
+     const rows=[['项目名称','模型','日期','当日Token','含推断工作树']];
+     if(showCost)rows[0].push('API等值（元）','未定价Token','美元兑人民币汇率');
+     for(const c of chart.cells.filter(x=>x.valid)){
+       const a=focus.price.days[c.date];
+       const row=[key==='all'?'全部项目':focus.name,modelKey||'全部模型',c.date,c.value,include?'是':'否'];
+       if(showCost)row.push(amount(a)===null?'':amount(a).toFixed(4),a?.unknown||0,fx);
+       rows.push(row);
+     }
+     return saveCsv(rows,'项目热力图');
+   };
+   drawCalendar();detail();keepVisible($('pGrid').querySelector('[aria-pressed=true]'));
+   resize.observe($('pScroller'));
  }
  function keepVisible(cell){
    if(!cell)return;
    const sc=$('pScroller'),x=cell.getBoundingClientRect(),p=sc.getBoundingClientRect();
    if(x.left<p.left+31||x.right>p.right-3)sc.scrollLeft+=x.left-p.left-p.width*.5;
  }
- const dateLabel=d=>d?d.slice(5).replace('-','/'):'—';
- const dayValue=p=>p.days[day]||0;
- const storageKey='projectUsage.v1';
- const orders=[['7','近 7 天用量'],['1','今日用量'],['30','近 30 天用量'],['last','最近活跃'],['default','项目原顺序']];
- let projectOrder='7',fullNumbers=false;
- const fmt=v=>v?tok(v):'0';
- try{
-   const state=JSON.parse(localStorage.getItem(storageKey));
-   if(state&&typeof state.key==='string')key=state.key;
-   if(state?.range==='year'||state?.range==='half'||/^\d{4}$/.test(state?.range||''))period=state.range;
-   if(orders.some(([id])=>id===state?.projectOrder))projectOrder=state.projectOrder;
-   fullNumbers=state?.fullNumbers===true;
-   include=state?.include!==false;
-   showCost=state?.showCost===true;
-   reverse=state?.reverse===true;
-   if(typeof state?.modelKey==='string')modelKey=state.modelKey;
- }catch{}
- function remember(){
-   try{localStorage.setItem(storageKey,JSON.stringify({key,range:period,include,showCost,reverse,modelKey,projectOrder,fullNumbers}))}catch{}
- }
- function switchTo(show,byModel=reverse){
-   window.quotaDesktop?.tab(show);
-   enabled=show;host.hidden=!show;closeTip();
-   if(!show){resize?.disconnect();return}
-   if(byModel!==reverse)query='';
-   reverse=byModel;pageKey=reverse?'models':'projects';
-   remember();syncHeading();render(true);window.scrollTo(0,0);
- }
- function frame(){
-   $('projectTools').innerHTML=`<div class="pPickers"><label class="control pSelector" id="projectSelector" hidden></label>
-     <label class="control" id="projectOrderWrap" title="项目下拉框排序，按北京时间统计，包含今天" hidden>${icon('sort')}<select id="projectOrder" aria-label="项目列表排序">${orders.map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')}</select></label></div>
-     <label class="pCheck"><input id="pGuesses" type="checkbox" title="排除时不统计仅按唯一同名目录匹配的旧工作树">含推断工作树</label>
-     <label class="pCheck pPriceSwitch"><input id="pCostToggle" type="checkbox" role="switch">显示人民币估算</label>`;
-   host.innerHTML='<div id="pContent"></div>';
-   $('projectOrder').onchange=e=>{projectOrder=e.target.value;remember();render()};
-   $('pCostToggle').onchange=e=>{showCost=e.target.checked;remember();render()};
-   $('pGuesses').onchange=e=>{include=e.target.checked;remember();render()};
- }
- function render(resetScroll=false){
-   if(!enabled)return;
-   $('tip').hidden=true;
-   if(!$('pContent'))frame();
-   resize?.disconnect();
-   const d=data?.projects;
-   $('pGuesses').checked=include;$('pCostToggle').checked=showCost;
-   $('projectSelector').hidden=!d?.items?.length;
-   $('projectOrderWrap').hidden=reverse||!d?.items?.length;
-   $('projectOrder').value=projectOrder;
-   if(!d||d.status!=='ok'||!d.items.length){
-     summary=null;$('export').disabled=true;
-     const message=!data?'正在读取本机项目…':d?.status==='missing'?'未找到本地 Codex 项目索引。请确认已在这台电脑使用 Codex 桌面应用。':d?.status==='ok'?'还没有登记本机项目。':'项目索引暂时不可用，其他额度统计不受影响。请稍后刷新。';
-     $('pContent').innerHTML='<div class="empty panel">'+message+'</div>';return;
-   }
-   const priorDay=today;
-   today=stamp(now()).slice(0,10);
-   // Keep models with inferred-only usage selectable even when estimates are hidden.
-   const full=M.build(d,today,true);
-   const models=M.compareModels(full.all.price,'',today).rows;
-   if(!models.some(x=>x.model===modelKey))modelKey=models[0]?.model||'';
-   if(reverse&&!modelKey){
-     summary=null;$('projectSelector').hidden=true;$('export').disabled=true;
-     $('pContent').innerHTML='<div class="empty panel">尚无已归属项目的模型用量。</div>';return;
-   }
-   summary=reverse||!include?M.build(d,today,include,reverse?modelKey:''):full;
-   focus=reverse?summary.all:summary.list.find(p=>p.key===key)||summary.all;
-   if(reverse)focus.name=modelName(modelKey);else key=focus.key;
-   const context=reverse?'model:'+modelKey:key;
-   const activePeriod=list()[0];
-   accountLabel=$('account').selectedOptions[0]?.textContent||(activePeriod?plan(activePeriod):'未选择账号');
-   weekUsage=M.weekUsage(activePeriod,now(),include,reverse?modelKey:'');
-   const quotaNote=weekUsage.ready?'估算满周 '+fmt(weekUsage.full)+' Token · '+quality(activePeriod):
-     weekUsage.available?'满周样本不足':'暂无有效周额度数据';
-   const year=today.slice(0,4);
-   const years=[...new Set([year,...Object.keys(full.all.days).map(s=>s.slice(0,4))])].sort().reverse();
-   if(/^\d{4}$/.test(period)&&!years.includes(period))period='half';
-   chart=M.calendar(focus.days,today,period);
-   if(!day||day===priorDay||day<chart.start||day>chart.stop)day=chart.stop;
-   const activeCount=summary.list.filter(p=>p.total).length;
-   const prev=$('pScroller')?.scrollLeft,oldTable=$('pRowsWrap')?.scrollTop||0;
-   const wasSearching=document.activeElement===$('pQuery'),caret=$('pQuery')?.selectionStart;
-   const option=(v,s)=>'<option value="'+esc(v)+'">'+esc(s)+'</option>';
-   const card=(label,v,more,price)=>`<div class="pCard"><small>${label}</small><div class="big" title="${num(v)} Token">${tok(v,true)}</div>${priceLine(price)}<small>${more}</small></div>`;
-   $('projectSelector').innerHTML=icon(reverse?'layers':'folder')+`<select id="pSelect" aria-label="${reverse?'查看模型':'查看项目'}">${reverse?models.map(m=>option(m.model,modelName(m.model))).join(''):option('all','全部项目')+M.pickerOrder(summary.list,today,projectOrder).map(x=>option(x.key,x.name)).join('')}</select>`;
-   const stats=reverse||key==='all'?activeCount+' / '+summary.list.length+' 个项目有用量':focus.count+' 个活跃日 · 最近 '+(focus.last||'暂无记录');
-   $('pContent').innerHTML=`<section class="panel projectPanel">
-   <div class="pSummary">
-     ${card('今日 Token',focus.today,today,focus.price.today)}${card('历史 Token',focus.past,'截至 '+M.shift(today,-1),focus.price.past)}
-     ${card('累计 Token',focus.total,stats,focus.price.total)}
-     <div class="pCard pWeekCard"><small>今日占周额度（估算）</small>${weekLine(focus.key,'',true)}<small>${weekUsage.ready?'':(weekUsage.available?'样本不足 · ':'暂无数据 · ')}${esc(accountLabel)}</small></div>
-   </div>
-   <div class="pWeekNote"><span>本机全部账号 · 仅已登记项目</span><span title="${esc(quotaNote)}">周额度仅按所选账号本轮用量估算 · ${esc(quotaNote)}</span></div>
-   <div class="pHeat"><div class="between pHeatHead"><div><h2>用量热力图</h2><p id="pCaption">${esc(focus.name)} · ${chart.keys.length} 个活跃日 · 区间用量 ${fmt(chart.total)} Token</p></div>
-   <div class="toolbar"><button id="pToday" class="btn">今天</button><label class="control">${icon('calendar')}<select id="pRange" aria-label="日历范围">${option('half','近 26 周')+option('year','近 365 天')+years.map(y=>option(y,y+' 年')).join('')}</select></label></div></div>
-   <div class="pHeatBody"><div class="pCells"><div id="pScroller"><div class="pGrid ${chart.n>30?'pAnnual':''}" id="pGrid"></div></div>
-   <div class="between pLegend"><span>按有用量的日期分档 · 选择日期查看项目排名</span><span>少 ${[0,1,2,3,4].map(l=>'<i class="pLevel'+l+'"></i>').join('')} 多</span></div>
-   </div><div id="pFocus"></div></div></div></section>
-   <details id="pBreakdown" class="panel" ${($('pBreakdown')?.dataset.key===context?$('pBreakdown').open:true)?'open':''} data-key="${esc(context)}"></details>
-   <section class="panel pTable"><div class="between rowhead"><h2>${reverse?esc(focus.name)+' · ':''}项目明细<span class="count" id="pCount"></span></h2><div class="toolbar">
-   <input id="pQuery" type="search" placeholder="搜索项目" aria-label="搜索项目"><select id="pSort" aria-label="项目排序">
-   ${option('total','按累计用量')+option('today','按今日用量')+option('weekShare','按今日占周额度')+option('past','按历史用量')+option('picked','按选中日用量')+option('last','按最近活跃')}</select></div></div>
-   <div id="pRowsWrap" class="tablewrap"><table><thead><tr><th>项目名称</th><th class="num">今日 Token</th><th class="num">今日占周额度</th><th class="num">历史 Token</th><th class="num">累计 Token</th><th class="num" id="pPickedHead"></th><th class="num">活跃天数</th><th>峰值日期</th></tr></thead><tbody id="pRows"></tbody></table></div></section>
-   <div class="pFoot">本机项目合计含归档记录，排除自动审查。所有模型中未归属项目的 ${fmt(d.excluded)} Token 不计入项目合计。${focus.guessed?'累计用量中'+(include?'含':'已排除')+'按唯一目录名推断的工作树用量 '+fmt(focus.guessed)+' Token。':''}开发强度按每日 Token 统计，不代表实际工时。只展示项目级汇总。</div>`;
-   if(reverse){
-     const heat=$('pContent').querySelector('.pHeat');
-     heat.classList.add('panel');$('pBreakdown').after(heat);
-   }
-   $('pSelect').title=focus.name;
-   $('pSelect').value=reverse?modelKey:key;$('pRange').value=period;$('pSort').value=mode;$('pQuery').value=query;
-   $('pSelect').onchange=e=>reverse?pickModel(e.target.value):pickProject(e.target.value);
-   $('pRange').onchange=e=>{period=e.target.value;day='';remember();render(true)};
-   $('pToday').onclick=()=>{period='half';day=today;remember();render(true)};
-   $('pSort').onchange=e=>{mode=e.target.value;table()};
-   $('pQuery').oninput=e=>{query=e.target.value;table()};
-   if(wasSearching){$('pQuery').focus({preventScroll:true});$('pQuery').setSelectionRange(caret,caret)}
-   drawCalendar();detail();showModels();table();$('pRowsWrap').scrollTop=oldTable;
-   const scroll=$('pScroller');scroll.scrollLeft=resetScroll||prev==null?scroll.scrollWidth:prev;
-   const ensure=()=>keepVisible(scroll.querySelector('[aria-pressed=true]'));
-   ensure();resize=new ResizeObserver(ensure);resize.observe(scroll);
- }
- function pickModel(id){
-   modelKey=id;query='';switchTo(true,true);
-   window.scrollTo(0,0);
- }
- function pickProject(id){
-   if(reverse)query='';
-   key=id;switchTo(true,false);
-   window.scrollTo(0,0);
- }
  function pickDay(d,rank=false){
    if(!d)return;
    day=d;
-   if(rank){mode='picked';$('pSort').value=mode}
+   if(rank)mode='picked';
+   if(current().scope==='picked'){remember();render();return}
    const grid=$('pGrid');
    grid.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
    const cell=grid.querySelector('[data-day="'+day+'"]');
    cell?.setAttribute('aria-pressed','true');
    keepVisible(cell);
-   detail();showModels();table();
+   detail();
  }
  function drawCalendar(){
    let html='<div class="pWeekdays">'+['一','','三','','五','','日'].map(v=>'<span>'+v+'</span>').join('')+'</div>';
@@ -283,16 +321,32 @@ const projectPage=(()=>{
      const b=e.target.closest('[data-peak]');if(b)pickDay(b.dataset.peak,true);
    };
  }
+ function archive(){
+   if(!summary)return;
+   modal('项目跨期汇总',`<section class="pTable">
+    <div class="between rowhead"><span class="count" id="pCount"></span><div class="toolbar">
+      <input id="pQuery" type="search" placeholder="搜索项目" aria-label="搜索项目">
+      <select id="pSort" aria-label="项目排序">
+      ${option('total','累计用量')+option('today','今日用量')+option('weekShare','今日占周额度')+option('past','历史用量')+option('picked','选中日用量')+option('last','最近活跃')}</select>
+      <button class="btn" id="pArchiveCsv">${icon('download')}导出</button></div></div>
+    <div id="pRowsWrap" class="tablewrap"><table><thead><tr><th>项目名称</th><th class="num">今日 Token</th><th class="num">今日占周额度</th><th class="num">历史 Token</th><th class="num">累计 Token</th><th class="num" id="pPickedHead"></th><th class="num">活跃天数</th><th>峰值日期</th></tr></thead><tbody id="pRows"></tbody></table></div>
+    <p>全部账号 · ${esc(modelKey||'全部模型')} · 周额度按 ${esc(accountLabel)} 估算</p></section>`,'archive');
+   $('pSort').value=mode;$('pQuery').value=query;
+   $('pQuery').oninput=e=>{query=e.target.value;table()};
+   $('pSort').onchange=e=>{mode=e.target.value;table()};
+   $('pArchiveCsv').onclick=()=>download(listed());table();
+ }
  function listed(){
    const score=x=>mode==='weekShare'?weekUsage.read(x.key).n||0:mode==='picked'?dayValue(x):mode==='last'?(Date.parse(x.last)||0):x[mode];
    return summary.list.filter(p=>p.name.toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>score(b)-score(a)||b.total-a.total||a.name.localeCompare(b.name,'zh-CN'));
  }
  function table(){
    const entries=listed(),max=Math.max(1,...entries.map(p=>p.total));
+   $('pArchiveCsv').disabled=!entries.length;
    $('pCount').textContent=entries.length+' 个项目';
    $('pPickedHead').textContent='选中日 '+dateLabel(day);
    const column=(n,a)=>'<td class="num" title="'+num(n)+' Token">'+fmt(n)+priceLine(a)+'</td>';
-   $('pRows').innerHTML=entries.map(p=>`<tr class="${!reverse&&key===p.key?'pSelected':''}" data-pkey="${esc(p.key)}">
+   $('pRows').innerHTML=entries.map(p=>`<tr class="${key===p.key?'pSelected':''}" data-pkey="${esc(p.key)}">
     <td><button class="pName" title="查看 ${esc(p.name)} 的日历">${esc(p.name)}</button><div class="pMeter"><i data-bar-width="${100*p.total/max}"></i></div></td>
     ${column(p.today,p.price.today)}<td class="num">${weekLine(p.key)}</td>${column(p.past,p.price.past)}${column(p.total,p.price.total)}${column(dayValue(p),p.price.days[day])}
     <td class="num">${p.count}</td><td>${p.peak?'<button class="link" data-peak="'+p.peak+'">'+p.peak+'</button>':'—'}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">没有匹配的项目</td></tr>';
@@ -300,19 +354,19 @@ const projectPage=(()=>{
    $('pRows').onclick=e=>{
      const row=e.target.closest('[data-pkey]');if(!row)return;
      if(e.target.dataset.peak){day=e.target.dataset.peak;period=day.slice(0,4);mode='picked'}
-     pickProject(row.dataset.pkey);
+     $('modal').close();
+     current().project=row.dataset.pkey;current().scope='calendar';results.reset('heat');remember();render(true);
    };
  }
- const quotaColumns=['周额度账号','今日在本轮计入Token','估算满周Token','今日占周额度（估算）'];
  function quotaFields(key,model=''){
    const {n,pc}=weekUsage.read(key,model);
    return [accountLabel,n??'',weekUsage.full?Math.round(weekUsage.full):'',pc===null?'':pc.toFixed(4)+'%'];
  }
- async function download(){
+ async function download(entries){
    if(!summary)return;
-   const entries=reverse||key==='all'?summary.list:[focus];
+   entries??=key==='all'?summary.list:[focus];
    const out=[['项目名称','统计日（北京时间）','今日Token','历史Token（今天以前）','累计Token','活跃天数','峰值日期','按日日期','当日Token','含推断工作树']];
-   if(reverse)out[0].push('所选模型');
+   if(modelKey)out[0].push('所选模型');
    if(showCost)out[0].push('今日API等值（元）','历史API等值（元）','累计API等值（元）','当日API等值（元）','累计未计价Token','当日未计价Token','美元兑人民币汇率');
    const value=a=>amount(a)===null?'':amount(a).toFixed(4);
    out[0].push(...quotaColumns);
@@ -320,7 +374,7 @@ const projectPage=(()=>{
      const days=Object.keys(p.days).sort().reverse();
      for(const [i,d] of (days.length?days:['']).entries()){
        out.push([p.name,today,...(i===0?[p.today,p.past,p.total,p.count,p.peak]:['','','','','']),d,p.days[d]||0,include?'是':'否']);
-       if(reverse)out.at(-1).push(modelKey);
+       if(modelKey)out.at(-1).push(modelKey);
        if(showCost){
          const a=p.price;
          out.at(-1).push(...(i===0?[value(a.today),value(a.past),value(a.total)]:['','','']),
@@ -331,5 +385,5 @@ const projectPage=(()=>{
    }
    return saveCsv(out,'项目用量');
  }
- return {render,switchTo,download};
+ return {render,switchTo,download,isEditing:()=>!!enabled&&(results.isEditing()||document.activeElement?.matches('#pFrom,#pTo'))};
 })();

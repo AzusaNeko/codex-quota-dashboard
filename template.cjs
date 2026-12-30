@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path');
 const read=name=>fs.readFileSync(path.join(__dirname,name),'utf8').replaceAll('\r\n','\n');
 function build(desktop=false){
  const styles=['dashboard.css','charts.css','tables.css','project.css','comparison.css','calendar.css'];
- const scripts=['ledger-view.cjs','dashboard.js','charts.js','tables.js','comparison.cjs','comparison-ui.js','project-math.cjs','project-ui.js','calendar.js'];
+ const scripts=['ledger-view.cjs','dashboard.js','charts.js','tables.js','comparison.cjs','comparison-ui.js','project-math.cjs','usage-view.cjs','usage-chart.js','usage-table.js','project-ui.js','calendar.js'];
  if(desktop){
    styles.push('signals.css');
    scripts.push('desktop-controls.js','signals-ui.js');

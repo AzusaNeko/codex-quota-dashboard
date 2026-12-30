@@ -6,13 +6,16 @@ const metricDefs={
  quotaMoney:['满周 API 等值',r=>r.est?.usd,'est'],
  remaining:['剩余额度',r=>r.closed?r.left:100-r.pc,'remaining'],
  pc:['已用比例',r=>r.pc,'remaining'],
- curve:['额度消耗趋势',null,'remaining']
+ curve:['额度消耗趋势',null,'remaining'],
+ requests:['请求次数',r=>r.tally.requests||null,'requests'],
+ cache:['缓存命中率',r=>r.tally.i+r.tally.c?100*r.tally.c/(r.tally.i+r.tally.c):null,'cache']
 };
 const metricValue=r=>metricDefs[metric][1]?.(r);
 const metricFormat=(v,precise=false)=>{
  if(v==null)return '—';
  if(metric==='money'||metric==='quotaMoney')return money(v);
- if(metric==='remaining'||metric==='pc')return neat(v)+'%';
+ if(metric==='requests')return num(v)+(precise?' 次':'');
+ if(metric==='remaining'||metric==='pc'||metric==='cache')return neat(v)+'%';
  return precise?num(Math.round(v))+' Token':tok(v);
 };
 const chartHints={
@@ -21,42 +24,58 @@ const chartHints={
  money:'按本机各次请求的标准 API 价格折算成人民币，未定价模型不计入金额。仅供估算。',
  est:'本机完整 1% 区间的 Token 合计除以有效百分点，再乘 100。样本不足时不外推。'
 };
-function overviewPanel(r){
- const a=r.tally,ended=!active(r),selected=metricDefs[metric][2];
- const kpi=(key,name,value,note,title)=>`<div class="kpi">
+// The ledger and local usage pages share the same KPI, disclosure and plot geometry.
+function metricTile({id,name,value,note='',hint='',title='',badge='',selected=false,project=false}){
+ return `<div class="kpi">
    <div class="metricHeading"><span class="metricLabel">${name}</span>
-     <button class="infoBtn" data-hint="${key}" title="${chartHints[key]}" aria-label="${name}统计说明">${icon('info')}</button>
-     ${key==='remaining'?'<span class="sourceBadge">'+source+'</span>':''}
+     ${hint?'<button class="infoBtn" data-hint="'+id+'" title="'+esc(hint)+'" aria-label="'+name+'统计说明">'+icon('help')+'</button>':''}
+     ${badge}
    </div>
-   <button class="metric" data-kpi="${key}" aria-label="${name}" aria-pressed="${selected===key}" title="${esc(title)}">
-     <strong class="big">${value}</strong>
-     <span class="metricNote">${note}</span>
+   <button class="metric" ${project?'data-stat':'data-kpi'}="${id}" aria-label="${esc(name+' '+String(value).replace(/<[^>]+>/g,''))}" aria-pressed="${selected}" title="${esc(title)}">
+    <strong class="big">${value}</strong>${note?'<span class="metricNote">'+note+'</span>':''}
    </button>
  </div>`;
+}
+function chartDivider(id,target,visible){
+ const text=visible?'收起图表':'展开图表';
+ return '<div class="chartDivider"><button class="iconbtn" id="'+id+'" aria-controls="'+target+'" aria-label="'+text+'" title="'+text+'" aria-expanded="'+visible+'">'+icon(visible?'up':'down')+'</button></div>';
+}
+function gridPlot(axis,items,minWidth,scrollId){
+ return `<div class="chartbox"><div class="axis">${axis.map(n=>'<span>'+n+'</span>').join('')}</div>
+  <div id="${scrollId}" class="chartScroll"><div class="plot" data-min="${minWidth}">
+    <div class="lines">${axis.map(()=>'<i></i>').join('')}</div>${items}
+  </div></div></div>`;
+}
+function overviewPanel(r){
+ const a=r.tally,ended=!active(r),selected=metricDefs[metric][2];
  const source=r.source==='official'?'官方':'本机';
- const time=r.rollingZero?.pending?'重置时间待定':(ended?'原定 ':'预计 ')+dt(r.end)+' 重置';
+ const time=r.rollingZero?.pending?'重置待定':dt(r.end)+(ended?' 到期':' 重置');
  const next=r.rollingZero?.pending?'结束时间待确定':stamp(r.end);
  const price=a.requests?amount(a):null;
- const costNote=!a.requests?'暂无计量调用':price==null?'模型未定价':a.unknown?'仅含已定价模型':'按标准价格折算';
- const note=r.est?quality(r)+' · '+r.span+' 点':'待积累完整 1% 区间';
+ const today=isoDay(now());
+ const todayCalls=list().flatMap(p=>p.days).filter(([d])=>d===today);
+ const todayTotal=todayCalls.reduce((sum,[,part])=>sum+part.n,0);
+ const tag=label=>'<span class="sourceBadge">'+label+'</span>';
+ const kpi=(id,name,value,note,title,badge='')=>metricTile({id,name,value,note,title,badge,selected:selected===id,hint:chartHints[id]});
+ const pace=ended||data.meta.preview||!r.pace?'':r.pace.eta&&r.pace.eta<r.end?'预计 '+dt(r.pace.eta)+' 用完':r.pace.rate?'预计够用至重置':'近期无增长';
  return `<section class="panel analysis" aria-label="周期指标">
  <div class="kpis">
-   ${kpi('remaining',ended?'末次剩余':'剩余额度',neat(100-r.pc)+'<span>%</span>',
-     plan(r)+'<span class="whenDivider"> · </span><span class="resetWhen">'+time+'</span>',source+'读数 '+stamp(r.last)+'，已用 '+neat(r.pc)+'%，'+next)}
-   ${kpi('n',ended?'周期已用 Token':'本轮已用 Token',a.requests?tok(a.n,true):'—',
-     '本机调用 '+num(a.requests)+' 次',a.requests?num(a.n)+' Token':'未记录到本机计量调用')}
-   ${kpi('money','API 等值（估算）',money(price),costNote,price==null?costNote:money(price)+' · 1 美元 = '+fx+' 元')}
+   ${kpi('remaining',ended?'末次剩余':'剩余额度',neat(100-r.pc)+'<span>%</span>',time,plan(r)+' · '+source+'读数 '+stamp(r.last)+' · 已用 '+neat(r.pc)+'% · '+next,tag(source))}
+   ${kpi('n','已用 Token',a.requests?tok(a.n,true):'—',ended?'':todayCalls.length?'今日 '+tok(todayTotal):'今日暂无记录',
+     (a.requests?num(a.n)+' Token · '+num(a.requests)+' 次调用':'暂无本机计量')+(!ended?' · 今日按当前账号跨周期合计':''),tag(ended?'该轮':'本轮'))}
+   ${kpi('money','API 等值',money(price),!a.requests?'':price==null?'未定价':a.unknown?'部分未定价':'',price==null?'无可用金额':money(price)+' · 1 美元 = '+fx+' 元',tag('估算'))}
    ${kpi('est','满周 Token 估算',r.est?tok(r.est.n,true):'—',
-     r.est&&(gapWarning(r)||r.est.level==='低')?'<span class="warn">'+note+'</span>':note,r.est?num(Math.round(r.est.n))+' Token · '+note:note)}
+     !r.est?'样本不足':gapWarning(r)||r.est.level==='低'?'<span class="warn">'+quality(r)+'</span>':'',
+     r.est?num(Math.round(r.est.n))+' Token · '+quality(r)+' · '+r.span+' 个有效点':'等待完整的 1% 区间')}
  </div>
- <div class="chartTools between">
-   <div class="flex chartTitle"><h2 id="chartName"></h2><span id="chartUnit"></span></div>
+ ${chartDivider('toggleChart','plot',chartVisible)}
+ <div class="chartTools between" id="overviewTools">
+   <div class="flex chartTitle"><h2 id="chartName"></h2>${pace?'<span class="paceHint" title="按近期速度估算">'+pace+'</span>':''}</div>
    <div class="toolbar">
      <div id="zoom" class="segments" hidden></div>
      <label class="control chartPick"><select id="chartMode" aria-label="图表指标">
-       ${Object.entries(metricDefs).map(([key,[name]])=>'<option value="'+key+'">'+name+'</option>').join('')}
+       ${Object.entries(metricDefs).filter(([key])=>!['requests','cache'].includes(key)).map(([key,[name]])=>'<option value="'+key+'">'+name+'</option>').join('')}
      </select></label>
-     <button class="iconbtn" id="toggleChart" aria-controls="plot"></button>
    </div>
  </div>
  <div id="plot"></div>
@@ -64,7 +83,7 @@ function overviewPanel(r){
 }
 function bars(periods){
  const records=periods.slice().reverse(),values=records.map(metricValue);
- const percent=['remaining','pc'].includes(metric),currency=['money','quotaMoney'].includes(metric);
+ const percent=['remaining','pc','cache'].includes(metric),currency=['money','quotaMoney'].includes(metric);
  const max=values.reduce((v,x)=>Math.max(v,x||0),0);
  if(!values.some(x=>x!=null)){
    return '<div class="plotwait">'+(metric==='est'||metric==='quotaMoney'?'当前周期暂无可用的满周估算样本':'当前范围暂无可绘制的数据')+'</div>';
@@ -73,7 +92,7 @@ function bars(periods){
  const step=percent?25:Math.max(currency ? .01 : 1,Math.ceil(max*u/(4*power))*power);
  const high=step*4;
  const tick=x=>percent?neat(x)+'%':currency?'¥'+tok(x):tok(x);
- const axis=Array.from({length:5},(_,i)=>'<span>'+tick((4-i)*step)+'</span>').join('');
+ const axis=Array.from({length:5},(_,i)=>tick((4-i)*step));
  const crossesYear=stamp(records[0].start).slice(0,4)!==stamp(periods[0].start).slice(0,4);
  const bars=records.map((r,i)=>{
    const v=values[i],warning=(metric==='est'||metric==='quotaMoney')&&gapWarning(r);
@@ -84,15 +103,7 @@ function bars(periods){
     ${v==null?'<span class="missing">—</span>':'<span class="column'+(v===0?' zero':'')+'" data-bar-height="'+100*v*u/high+'"></span>'}
     <time>${when}</time></button>`;
  }).join('');
- const extra=[values.some(x=>x==null)?'— 无可用数据':'',
-   ['est','quotaMoney'].includes(metric)&&periods.some(gapWarning)?'斜纹表示样本缺口较多':'',
-   metric==='remaining'?'历史取末次读数':'',
-   metric==='money'&&periods.some(r=>r.tally.unknown)?'仅含已定价模型':''].filter(Boolean);
- return `<div class="chartbox"><div class="axis">${axis}</div><div id="scroll" class="chartScroll">
- <div class="plot" data-min="${records.length*(crossesYear?64:39)}">
- <div class="lines"><i></i><i></i><i></i><i></i><i></i></div>${bars}</div></div></div>
- <div class="legend"><span><i class="series"></i>${metricDefs[metric][0]}${currency?'（估算）':''}</span>
- ${extra.map(txt=>'<span>'+txt+'</span>').join('')}<span class="endNote">按重置时间排列</span></div>`;
+ return gridPlot(axis,bars,records.length*(crossesYear?64:39),'scroll');
 }
 function barTooltip(b){
  const r=list().find(x=>x.id===b.dataset.open);if(!r)return;
@@ -153,17 +164,17 @@ function drawChart(periods=filteredPeriods()){
  const plot=$('plot');if(!plot)return;
  curveData=null;closeTip();
  const toggle=$('toggleChart'),live=metric==='curve';
- $('chartMode').value=metric;
- $('chartName').textContent=live?'额度消耗趋势':'各周期对比';
- $('chartUnit').textContent=live?'累计已用比例':periods.length+' 个周期';
+ if($('chartMode'))$('chartMode').value=metric;
+ $('chartName').textContent=live?'已用比例 · '+(zoom?zoom+' 小时':'全周期'):pageKey==='history'?metricDefs[metric][0]+' · 按周期':'各周期对比';
+ $('overviewTools').hidden=!chartVisible;
  toggle.innerHTML=icon(chartVisible?'up':'down');
  toggle.title=chartVisible?'收起图表':'展开图表';
  toggle.setAttribute('aria-label',toggle.title);toggle.setAttribute('aria-expanded',String(chartVisible));
  for(const btn of document.querySelectorAll('[data-kpi]'))btn.setAttribute('aria-pressed',String(btn.dataset.kpi===metricDefs[metric][2]));
  plot.hidden=!chartVisible;
- $('zoom').hidden=!live||!chartVisible;
+ if($('zoom'))$('zoom').hidden=!live||!chartVisible;
  if(!chartVisible){plot.replaceChildren();return}
- $('zoom').innerHTML=live?[[0,active(periods[0])?'本轮':'全周期'],[24,'24 小时'],[1,'1 小时']].map(([h,s])=>'<button data-zoom="'+h+'" aria-pressed="'+(h===zoom)+'">'+s+'</button>').join(''):'';
+ if($('zoom'))$('zoom').innerHTML=live?[[0,active(periods[0])?'本轮':'全周期'],[24,'24 小时'],[1,'1 小时']].map(([h,s])=>'<button data-zoom="'+h+'" aria-pressed="'+(h===zoom)+'">'+s+'</button>').join(''):'';
  plot.innerHTML=live?livePlot(periods[0]):bars(periods);
  if($('scroll')){
    const area=plot.querySelector('.plot');area.style.minWidth=area.dataset.min+'px';
@@ -192,7 +203,7 @@ function bindCharts(){
    const target=e.target.closest('button,[data-open]');if(!target)return;
    const {kpi,zoom:scale,open,hint}=target.dataset;
    if(open){const r=list().find(r=>r.id===open);if(r)details(r);return}
-   if(hint){modal('指标说明','<p>'+chartHints[hint]+'</p><button class="link" id="moreHelp">查看全部统计口径 '+icon('arrow')+'</button>','guide');return}
+   if(hint){modal('指标说明','<p>'+esc(target.title)+'</p><button class="link" id="moreHelp">查看全部统计口径 '+icon('arrow')+'</button>','guide');return}
    if(kpi){metric=kpi;chartVisible=true}
    else if(scale!=null)zoom=Number(scale);
    else if(target.id==='toggleChart')chartVisible=!chartVisible;

@@ -126,13 +126,49 @@ function scan(root,cache,report=()=>{}){
   }
   return {rows,projectIndex:{status:projectIndex.status,items:projectIndex.items},meta:{files,reads,errors,skipped,updated:Date.now()}};
 }
-module.exports={scan,indexFile,cacheDir};
+// Startup fallback only. Save a single bounded, same-day aggregate, never source
+// rows. A different CODEX_HOME, profile, UI source or cache revision cannot reuse it.
+function dashboardCache(root,dir,scope){
+ const file=path.join(dir,'dashboard-'+scope+'-'+hash('v1:'+path.resolve(root))+'.json.gz');
+ const max=24*1024*1024;
+ function read(now=Date.now()){
+   try{
+     if(fs.statSync(file).size>max)return;
+     const snapshot=JSON.parse(zlib.gunzipSync(fs.readFileSync(file),{maxOutputLength:max}));
+     const updated=snapshot?.meta?.updated;
+     const day=t=>Math.floor((t+28800000)/86400000);
+     if(!Number.isSafeInteger(updated)||updated>now||day(updated)!==day(now)||
+         !Array.isArray(snapshot.accounts)||!snapshot.accounts.every(a=>a?.length&&a[0]?.tally)||
+         !Array.isArray(snapshot.projects?.items)||snapshot.projects.status!=='ok')return;
+     snapshot.meta.preview=true;
+     return snapshot;
+   }catch{return}
+ }
+ function write(data){
+   if(data.meta.preview||data.meta.errors||data.meta.skipped||data.projects?.status!=='ok')return false;
+   const temp=file+'.'+process.pid+'.tmp';
+   try{
+     const bytes=Buffer.from(JSON.stringify(data));
+     if(bytes.length>max)return false;
+     fs.writeFileSync(temp,zlib.gzipSync(bytes,{level:1}),{mode:0o600});
+     fs.renameSync(temp,file);
+     return true;
+   }catch{
+     try{fs.unlinkSync(temp)}catch{}
+     return false;
+   }
+ }
+ return {read,write};
+}
+module.exports={scan,indexFile,cacheDir,dashboardCache};
 function runScan(input,port){
   const {summarize}=require('./periods.cjs');
   const result=scan(input.root,cacheDir(),progress=>port.postMessage({progress}));
   result.meta.feed=input.feed;
   for(const row of input.official||[])result.rows.push(row);
-  port.postMessage({data:summarize(result)});
+  const data=summarize(result);
+  if(input.cacheWeb)dashboardCache(input.root,cacheDir(),'web').write(data);
+  port.postMessage({data});
 }
 if(!isMainThread&&workerData?.quota)runScan(workerData,parentPort);
 else if(require.main===module&&isMainThread){

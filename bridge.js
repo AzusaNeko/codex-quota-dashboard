@@ -40,7 +40,7 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
      await log('PASS');return;
    }
    await document.fonts.ready;
-   await log('viewport '+innerWidth+'x'+innerHeight+' DPR '+devicePixelRatio);
+   await log('viewport '+innerWidth+'x'+innerHeight+' DPR '+devicePixelRatio+' · first ledger and chart '+Math.round(performance.now())+'ms');
    expect(document.documentElement.scrollWidth<=document.documentElement.clientWidth+1,'no page overflow');
    expect(document.querySelectorAll('.metric').length===4,'four metrics');
    const mini=document.querySelector('.mini i');
@@ -95,7 +95,20 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
    click('compactOption');await wait(()=>optionsState?.compact===true&&compact.checked);
    click('compactOption');await wait(()=>optionsState?.compact===false&&!compact.checked);
    click('close');
-   await log('compact mode');click('projectTab');document.querySelector('.pName').click();document.querySelector('.pRank').click();
+   await log('compact mode');click('projectTab');
+   const select=(id,value)=>{const el=document.getElementById(id);el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}))};
+   const openTab=name=>document.querySelector('[data-view="'+name+'"]').click();
+   select('pTime','all');
+   expect(document.querySelector('[data-stat=n] .big').textContent==='1,440','all project tokens');
+   document.querySelector('.pDrill').click();
+   for(const id of ['requests','cache','active','n']){
+     document.querySelector('[data-stat="'+id+'"]').click();
+     expect(document.querySelector('#pPlot .bar'),'trend '+id);
+   }
+   select('pTime','24h');
+   expect(document.querySelectorAll('#pPlot .bar').length===24,'24 hourly positions');
+   openTab('detail');expect(await document.getElementById('pExport').onclick(),'usage CSV');
+   openTab('heat');document.querySelector('.pRank').click();
    function checkCalendar(count){
      const grid=document.querySelector('#pGrid');
      const days=Array.from(grid.querySelectorAll('.pDay'));
@@ -118,10 +131,14 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
    checkCalendar(365);
    click('pToday');checkCalendar(182);
    await log('calendar grid verified, 26 weeks and 365 days');
-   expect(document.querySelector('.pWeekCard').textContent.includes('今日占周额度'),'weekly share');
-   click('pCostToggle');expect(document.querySelectorAll('.pCard .pCost')[2].textContent==='¥0.10','price');click('pCostToggle');
-   document.querySelector('.pDrill').click();expect(document.querySelector('.pDistribution .pShare').textContent==='100.0%','shares');
-   document.querySelector('.pDistribution .pDrill').click();
+   select('pTime','today');expect(document.querySelector('#pQuota').textContent.includes('今日占周额度'),'weekly share');
+   select('pTime','all');openTab('model');click('filterSettings');click('pCostToggle');click('closeFilters');
+   expect(document.querySelector('.pField-usd').textContent==='¥0.10','price');
+   document.querySelector('.pDrill').click();
+   expect(document.querySelector('#pageTitle').textContent==='模型分析'&&document.querySelector('#pResult .pShare').textContent==='100.0%','shares');
+   expect(document.querySelector('[data-stat=usd]'),'model cost metric');
+   document.querySelector('.pDrill').click();click('pCostToggle');
+   await log('analysis: linked time, project/model, 24h chart, usage details and exports');
    await document.getElementById('export').onclick();
    await log('project export');const time=data.meta.updated;click('reload');await wait(()=>data.meta.updated>time);
    localStorage.setItem('smoke-reopen','1');await log('REOPEN');
