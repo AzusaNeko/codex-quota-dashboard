@@ -30,24 +30,36 @@ function mountTitlebar(win){
    return btn;
  }
  button('winMinimize','最小化','minimize',win.minimize);
- const toggle=button('winMaximize','最大化','maximize',async()=>{await win.toggle();syncMaximized()});
+ const toggle=button('winMaximize','最大化','maximize',async()=>{await win.toggle();checkCaption()});
  button('winClose','关闭看板','close',win.close);
  header.append(controls);
- // The OS can also change this state via snapping, keyboard or double-click.
- let maximized=false,frame=0;
- function syncMaximized(){
-   cancelAnimationFrame(frame);
-   const request=requestAnimationFrame(async()=>{
-     const next=await win.maximized();
-     if(frame!==request||next===maximized)return;
-     maximized=next;
-     label(toggle,next?'还原':'最大化',next?'restore':'maximize');
-   });
-   frame=request;
+ let maximized=false,frame=0,revision=0,settle;
+ async function syncMaximized(){
+   const request=++revision,next=await win.maximized();
+   if(request!==revision||next===maximized)return;
+   maximized=next;
+   label(toggle,next?'还原':'最大化',next?'restore':'maximize');
  }
- window.addEventListener('resize',syncMaximized);
- window.addEventListener('focus',syncMaximized);
- syncMaximized();
+ function onResize(){
+   if(!frame)frame=requestAnimationFrame(()=>{frame=0;syncMaximized()});
+ }
+ function checkCaption(){
+   onResize();
+   // When the restored window already fills the work area, maximizing it
+   // need not resize the WebView. Re-read native state after the OS command.
+   clearTimeout(settle);
+   settle=setTimeout(syncMaximized,180);
+ }
+ // Tauri consumes the double-click in its document mousedown listener.
+ // Observe it in capture phase without taking over native dragging.
+ window.addEventListener('mousedown',event=>{
+   if(event.button===0&&event.detail===2&&
+      event.target.closest('[data-tauri-drag-region]')?.dataset.tauriDragRegion==='deep'&&
+      !event.target.closest('button'))checkCaption();
+ },true);
+ window.addEventListener('resize',onResize);
+ window.addEventListener('focus',checkCaption);
+ checkCaption();
 }
 mountTitlebar(window.quotaDesktop.titlebar);
 

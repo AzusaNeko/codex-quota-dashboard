@@ -4,7 +4,10 @@ const {spawn}=require('node:child_process');
 const dir=path.join(fs.mkdtempSync(path.join(process.env.QUOTA_TEST_PARENT||os.tmpdir(),'quota-native-')),'quota-test');
 const root=path.join(dir,'fixtures');
 fs.mkdirSync(path.join(root,'sessions'),{recursive:true});
-if(process.argv.includes('--narrow')){
+if(process.argv.includes('--work-area')){
+ // The native builder clamps the requested dimensions to the monitor work area.
+ fs.writeFileSync(path.join(dir,'layout-v2.json'),JSON.stringify({width:9999,height:9999,max:false}));
+}else if(process.argv.includes('--narrow')){
  fs.writeFileSync(path.join(dir,'layout-v2.json'),JSON.stringify({width:890,height:638,max:false}));
 }
 const data=[{type:'session_meta',payload:{creator_account_id:'demo'}},{type:'turn_context',payload:{model:'gpt-6.3-astra'}}];

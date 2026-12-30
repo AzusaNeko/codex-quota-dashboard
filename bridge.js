@@ -82,9 +82,12 @@ if(window.__quotaTest)window.addEventListener('DOMContentLoaded',async()=>{
      expect(await window.quotaDesktop.titlebar.maximized(),'native maximize');
      click('winMaximize');await wait(()=>toggle.title==='最大化');
      expect(!await window.quotaDesktop.titlebar.maximized(),'native restore');
+     await log('caption buttons confirmed against native window state');
      const doubleClick=el=>el.dispatchEvent(new MouseEvent('mousedown',{button:0,detail:2,bubbles:true}));
      doubleClick(document.getElementById('pageTitle'));await wait(()=>toggle.title==='还原');
+     expect(await window.quotaDesktop.titlebar.maximized(),'double-click native maximize');
      doubleClick(header);await wait(()=>toggle.title==='最大化');
+     expect(!await window.quotaDesktop.titlebar.maximized(),'double-click native restore');
      await log('integrated titlebar: native maximize, restore, double-click and filter alignment');
      const minimized=log('MINIMIZE');
      click('winMinimize');await minimized;
