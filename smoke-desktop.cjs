@@ -44,6 +44,11 @@ proc.on('exit',code=>{
  const log=fs.existsSync(name)?fs.readFileSync(name,'utf8'):'no test log';
  console.log(dir,log);
  assert.equal(code,0);assert(log.includes('PASS')&&!log.includes('FAIL'));
+ if(process.platform==='darwin'){
+   // The native runner recreates the window after the low-memory timeout.
+   assert.ok((log.match(/AppKit title and 3 native buttons verified/g)||[]).length>=2,
+     'macOS title overlay and traffic lights on first open and reopen');
+ }
  assert(fs.readFileSync(path.join(dir,'test.csv'),'utf8').includes('Demo'));
  console.log('PASS: Tauri native launch, local index, comparisons, CSV, widget and dashboard lifecycle');
 });

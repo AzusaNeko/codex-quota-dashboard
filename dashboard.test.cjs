@@ -81,7 +81,7 @@ test('Desktop and web use one motion policy and no blanket transitions',()=>{
  assert.match(make.desktop().js,/id="motionMode"/);
 });
 test('Only the local Windows dashboard receives caption controls and narrow window permissions',()=>{
- const template=require('./template.cjs'),web=template(),desktop=template.desktop();
+ const template=require('./template.cjs'),web=template(),desktop=template.desktop('win32');
  assert.doesNotMatch(web,/windowControls|winMinimize|winMaximize|winClose|tauriDragRegion/);
  assert.match(desktop.html,/#windowControls/);
  const cap=require('./src-tauri/capabilities/titlebar.json');
@@ -94,6 +94,21 @@ test('Only the local Windows dashboard receives caption controls and narrow wind
  const win={addEventListener(){}};
  runInNewContext(source,{window:win,document:{addEventListener(){}},location:{pathname:'/index.html'}});
  assert.equal(win.quotaDesktop.titlebar,null);
+});
+test('Only the Mac dashboard stages its full-size AppKit layout, before first paint',()=>{
+ const template=require('./template.cjs'),mac=template.desktop('darwin'),windows=template.desktop('win32');
+ const {Script}=require('node:vm');
+ assert.doesNotThrow(()=>new Script(mac.js));
+ assert.match(mac.html,/<html lang="zh-CN" data-platform="macos">/);
+ assert.match(mac.html,/name="color-scheme" content="light dark"/);
+ assert.equal(mac.html.split('<body>')[1].split('<script')[0],windows.html.split('<body>')[1].split('<script')[0]);
+ assert.ok(mac.html.indexOf('--mac-inset')<mac.html.indexOf('</head>'));
+ assert.doesNotMatch(mac.html+mac.js,/mountTitlebar|#windowControls|winClose|winMaximize|winMinimize|tauriDragRegion/);
+ for(const other of [windows.html,windows.js,template(),fs.readFileSync(path.join(__dirname,'float.html'),'utf8')]){
+   assert.doesNotMatch(other,/data-platform="macos"|--mac-inset|__quotaMacOS|__quotaMacLayout|macDoubleClick/);
+ }
+ assert.match(windows.js,/mountTitlebar\(window.quotaDesktop.titlebar\)/);
+ assert.deepEqual(template.desktop(),process.platform==='darwin'?mac:windows);
 });
 test('The dashboard and standalone snapshot embed the Swift logo and favicon without external files',()=>{
  const template=require('./template.cjs');

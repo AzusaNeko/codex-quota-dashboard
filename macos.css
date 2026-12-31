@@ -1,0 +1,250 @@
+/* Only included in the staged macOS main window. WebKit layout units are
+   logical points. Never scale the caption insets by devicePixelRatio. */
+:root[data-platform=macos]{
+ color-scheme:light dark;
+ --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,"Microsoft YaHei UI",sans-serif;
+ --mono:ui-monospace,"SFMono-Regular",Menlo,monospace;
+ --canvas:#fff;--side:#f5f5f7;--header:#f4f4f6;--line:#e5e5ea;--rule:#ededf0;
+ --ink:#1d1d1f;--text:#515154;--muted:#717177;--nav-ink:#353538;--selected:#e4e4e8;--hover:#ebebef;
+ --field:#f5f5f7;--field-edge:#d2d2d7;--field-hover:#eeeef1;--row-hover:#f7f8fa;
+ --tile:#fff;--switch-track:#c8c8cd;--tint:rgb(245 245 247 / .73);
+ --teal:#0891b2;--focus:#007aff;--accent:#087990;--pale:#e8f7fb;
+ --mac-buttons-end:80px;--mac-buttons-bottom:28px;
+ --mac-compact:max(100px,calc(var(--mac-buttons-end) + 17px));
+ --mac-inset:max(40px,calc(var(--mac-buttons-bottom) + 10px));
+ --rail:max(216px,var(--mac-compact));--head:58px;--pad:24px;--inner:19px;--gap:20px;
+ --radius:12px;--small:8px;--ctrl:32px;--row:42px;--hairline:1px;
+ --shadow:0 5px 18px rgb(0 0 0 / .11),0 1px 3px rgb(0 0 0 / .05);
+ font-size:14px;line-height:1.48;font-variant-numeric:tabular-nums;
+}
+@media(min-resolution:2dppx){:root[data-platform=macos]{--hairline:.5px}}
+html[data-motion=standard]{--motion-fast:105ms;--rail-time:230ms;--move-time:170ms}
+html[data-motion=standard]:not([data-reduce-motion]) main{transition:opacity 150ms var(--ease-enter)}
+html[data-motion=standard][data-suspended] main{opacity:.93}
+html[data-platform=macos] body.compactRail{--rail:var(--mac-compact)}
+html,body,.workspace{background:var(--canvas)}
+html[data-material]:not([data-solid],[data-contrast]),
+html[data-material]:not([data-solid],[data-contrast]) body{background:transparent}
+html[data-material]:not([data-solid],[data-contrast]) .sidebar{background:var(--tint)}
+/* AppKit owns the entire strip above the brand. No web window buttons. */
+.sidebar{
+ padding:var(--mac-inset) 10px 14px;border-right:var(--hairline) solid var(--line);
+ background:var(--side);user-select:none;-webkit-user-select:none
+}
+.sidebar .brand{height:46px;font-size:16px;font-weight:600;letter-spacing:-.36px}
+.sidebar .brand .logo{left:6px;width:28px;height:28px}
+.sidebar .brand>span{margin-left:41px}
+.sidebar #railToggle{width:27px;height:28px;right:1px;border-radius:7px}
+.sidebar #railToggle .ico{width:16px;height:16px;stroke-width:1.85}
+.compactRail .sidebar .brand .logo{left:calc(50% - 14px);scale:1}
+.compactRail .sidebar #railToggle .ico{transform:rotate(180deg)}
+.sidebar .navlist:first-of-type{--nav-height:36px;--nav-pad:6px;--nav-gap:3px;padding-block:var(--nav-pad);gap:var(--nav-gap)}
+.sidebar .navlist.secondary{gap:3px;border-top:var(--hairline) solid var(--line);padding:11px 0 0}
+.sidebar .navlist button{
+ height:36px;gap:11px;color:var(--nav-ink);font-size:14.5px;line-height:1.2;letter-spacing:-.1px;
+ padding-left:12px;border-radius:8px
+}
+.sidebar .navlist .ico{width:18px;height:18px}
+.compactRail .sidebar .navlist button{padding-left:calc((var(--rail) - 38px - var(--hairline)) / 2)}
+.sidebar .navlist button:enabled:hover,.sidebar #railToggle:hover{background:var(--hover);color:var(--ink)}
+.sidebar .navlist:first-of-type button[aria-pressed=true]{color:var(--ink);background:transparent;font-weight:600}
+html[data-inactive] .sidebar .navlist:first-of-type:before{background:var(--hover)}
+html[data-inactive] :is(.brand,.navlist button,.top>.heading,.actions>.iconbtn,.syncControls){opacity:.78}
+.top{
+ padding:0 var(--pad);min-height:var(--head);gap:12px;background:var(--canvas);
+ border-bottom:var(--hairline) solid var(--line);-webkit-user-select:none;user-select:none
+}
+.heading{gap:7px}
+.heading h1{gap:10px;font-family:-apple-system,"SF Pro Display","PingFang SC",system-ui,sans-serif;font-size:21px;font-weight:600;letter-spacing:-.36px}
+.heading h1 .ico{width:22px;height:22px}
+#pageHelp{width:26px;height:28px}
+.actions{gap:5px;flex-wrap:nowrap}
+.actions>.iconbtn,.actions .syncControls{height:32px;border-radius:8px}
+.actions>.iconbtn{width:32px}
+.actions>.iconbtn .ico{height:18px;width:18px}
+.syncControls{background:var(--field);border:none;margin-left:8px}
+.syncControls button{font-size:13px;gap:7px}
+#reload{border-radius:8px 0 0 8px}
+#status{min-width:58px}
+#filterSettings{border:0;position:relative;padding-inline:10px;border-radius:0 8px 8px 0}
+#filterSettings:before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:var(--hairline);background:var(--field-edge)}
+.syncControls button:hover,#filterSettings[aria-expanded=true]{background:var(--hover)}
+/* Keep native select, checkbox, keyboard and context menu behavior. */
+:focus-visible,.control:focus-within,.kpi:has(.metric:focus-visible){outline-color:var(--focus)}
+.sidebar,.overlay,.tablewrap,.columnList,.chartScroll,.curveFrame,#pScroller{scrollbar-width:auto}
+input,select,.btn,.control{font-size:13.5px}
+.control,input:not([type=checkbox],[type=range]),.btn,select:not(.control select){
+ background:var(--field);border:var(--hairline) solid var(--line);border-radius:var(--small)
+}
+.control:hover,input:enabled:hover,select:enabled:hover,.btn:enabled:hover{border-color:var(--field-edge)}
+.control:hover,.btn:enabled:hover{background:var(--field-hover)}
+.control .ico{left:10px;color:var(--text)}
+.control:after{width:5.5px;height:5.5px;border-color:var(--text);right:12px}
+.control select{
+ -webkit-appearance:none;appearance:none;display:block;overflow:hidden;white-space:nowrap;
+ text-overflow:ellipsis;color:var(--ink);background:transparent
+}
+.control option{background:var(--canvas);color:var(--ink)}
+.filterbar{padding:14px 0 16px;gap:8px;container:filters / inline-size}
+#range,#plan{min-width:118px;max-width:165px}
+#account{max-width:280px}
+#modelFilter{max-width:185px}
+#overviewMeta{font-size:13px}
+#projectTools select{font-size:13.5px}
+.chartPick{border-color:transparent;background:transparent}
+.chartPick:hover{background:var(--field);border-color:transparent}
+.iconbtn,.menuAction{border-radius:7px}
+.primary,.primary:enabled:hover{background:var(--focus);border-color:transparent;color:#fff}
+.primary:enabled:hover{filter:brightness(.95)}
+.segments,.menu,.pSegments{background:var(--field-hover);padding:3px;border-radius:8px}
+:is(.segments,.menu,.pSegments) button{font-size:13px;border-radius:6px}
+.measured:is(.segments,.pSegments,.menu):before,
+:is(.segments,.pSegments,.menu):not(.measured) button:is(.selected,[aria-pressed=true]){
+ background:var(--tile);border-radius:6px;box-shadow:0 1px 3px rgb(0 0 0 / .13)
+}
+input[type=checkbox]{accent-color:var(--focus)}
+.content label.line input[type=checkbox]:not(:checked),#projectPrefs input[type=checkbox]:not(:checked){background:var(--switch-track)}
+.content label.line input[type=checkbox],#projectPrefs input[type=checkbox]{width:33px;height:20px;padding:2px}
+.content label.line input[type=checkbox]:checked,#projectPrefs input[type=checkbox]:checked{background:var(--focus)}
+.content label.line input[type=checkbox]:before,#projectPrefs input[type=checkbox]:before{height:16px;width:16px;box-shadow:0 1px 3px rgb(0 0 0 / .22)}
+.content label.line input[type=checkbox]:checked:before,#projectPrefs input[type=checkbox]:checked:before{transform:translateX(13px)}
+.overlay,.popover{background:var(--canvas);border:var(--hairline) solid var(--field-edge);border-radius:13px}
+.popover{box-shadow:var(--shadow);border-radius:11px}
+.modalhead{background:var(--canvas)}
+.modalhead h2{font-size:16px}
+.overlay::backdrop{background:rgb(0 0 0 / .19)}
+.tip,#projectNumberTip{border-radius:8px;font-size:12.5px;line-height:1.55;padding:6px 10px}
+/* Preserve the existing graph, row and numeric formatting logic. */
+.panel{border-radius:var(--radius);border-width:var(--hairline)}
+.chartFold{grid-template-columns:minmax(0,1fr)}
+.kpi,#projectSummary .kpi{padding-block:16px 15px;gap:3px}
+.metricLabel,.historySummary span{font-size:14px;line-height:21px;font-weight:500}
+.metricNote,.sourceBadge,.miniTag,.tableBottom,.tableSub{font-size:12px}
+.kpi .big{font-size:clamp(28px,2.15vw,32px);font-weight:600;line-height:1.26;letter-spacing:-.65px}
+.kpi .big span{font-size:.68em;letter-spacing:0;font-weight:500}
+.kpi .metric:is([aria-pressed=true],[aria-checked=true]) .big{font-weight:650}
+.chartDivider .iconbtn{background:var(--canvas);border-color:var(--line)}
+.chartDivider .iconbtn:hover{background:var(--field)}
+.chartTools h2{color:var(--ink);font-size:14px}
+.axis,.bar time,.legend,.timeAxis,.peak,.paceHint{font-size:12.5px}
+.lines i{height:var(--hairline);background:var(--rule)}
+#cross i,.cachePoint{border-color:var(--canvas)}
+.rowhead{min-height:53px}
+.tablist button{font-size:14px}
+table{font-size:13.5px}
+th,td{padding-inline:10px}
+th{height:37px;font-size:13px;font-weight:500;background:var(--header)}
+td{color:var(--ink);height:var(--row)}
+tr+tr td{border-width:var(--hairline)}
+tbody tr:hover td,tbody tr:focus-within td{background:var(--row-hover)}
+.tag{color:var(--text);background:var(--field);font-size:12px}
+td .tag{max-width:182px;display:inline-block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pWeekdays{background:var(--canvas);box-shadow:3px 0 var(--canvas)}
+@media(max-width:1279px){
+ :root[data-platform=macos]{--pad:20px;--inner:16px;--gap:18px}
+ th,td{padding-inline:8px}
+ td .tag{max-width:110px}
+ table{font-size:13px}
+}
+@media(max-width:1090px){
+ :root[data-platform=macos]{--pad:16px;--inner:14px;--gap:16px;--head:56px}
+ .kpi .big{font-size:26px}
+ .kpi .metricHeading{gap:4px}
+ .tablist button{font-size:13px}
+ .bar time,.axis{font-size:12px}
+}
+@media(min-width:780px) and (max-width:930px){
+ .heading h1{font-size:20px}
+ .actions{gap:3px}
+ .actions .syncControls{margin-left:4px}
+ .kpi .big{font-size:23px}
+ .kpi .metricLabel{font-size:13px}
+ .kpi .sourceBadge{font-size:11px}
+ .kpi{padding-inline:10px}
+ body:not(.compactRail) .kpi .big{font-size:21px}
+ .sidebar .navlist button{font-size:14px}
+ .segments button,.pSegments button{font-size:12px;padding-inline:7px}
+ /* Let the real date strings set each minimum. A full year prefix still
+    scrolls inside the plot instead of clipping behind the outer panel. */
+ #scroll .plot{min-width:min-content!important}
+ #scroll .bar{min-width:max-content;flex-direction:column;align-items:center;justify-content:flex-end}
+ #scroll .bar time{position:relative;top:7px;height:0;padding-inline:2px;flex:none;font-size:12px}
+}
+@media(max-height:790px){
+ :root[data-platform=macos]{--row:40px;--gap:16px}
+ .kpi,#projectSummary .kpi{padding-block:12px}
+ .filterbar{padding-block:10px}
+ .rowhead{min-height:48px}
+}
+@media(max-height:640px){
+ :root[data-platform=macos]{--row:38px;--head:54px;--gap:14px}
+ .sidebar{padding-bottom:9px}
+ .sidebar .navlist:first-of-type{--nav-height:34px;--nav-pad:5px;--nav-gap:2px}
+ .sidebar .navlist button{height:34px}
+ .kpi,#projectSummary .kpi{padding-block:10px}
+}
+/* When the calendar and table cannot both fit, let main handle vertical
+   scrolling. Leave the table's horizontal scrolling and column order intact. */
+@media(min-height:675px) and (min-width:780px){
+ #projectPane[data-page-scroll],#projectPane[data-page-scroll] :is(#pContent,.tablePanel){flex:none}
+}
+@container project-map (max-width:600px){
+ #projectCalendar .pGrid:not(.shortRange,.pAnnual){grid-auto-columns:minmax(7px,1fr)}
+}
+@container filters (max-width:1050px){
+ #filters>.control select{max-width:145px}
+ #filters #account{max-width:178px}
+ #filters #plan,#filters #range{min-width:112px;max-width:124px}
+ #overviewMeta{gap:9px}
+ #todayUsage{padding-right:9px}
+}
+@container filters (max-width:900px){
+ #filters:has(#resetTime:not([hidden]))>.control select{padding-inline:9px 22px}
+ #filters:has(#resetTime:not([hidden]))>.control .ico{display:none}
+ #filters #account{max-width:142px}
+ #filters #modelFilter{max-width:120px}
+ #filters:has(#resetTime:not([hidden])) :is(#range,#plan){min-width:96px;width:96px;max-width:96px}
+ #overviewMeta{font-size:12.5px}
+ #todayUsage .tokenUnit{display:none}
+}
+@container filters (max-width:750px){
+ #overviewMeta{flex-basis:100%;justify-content:flex-end;min-height:20px}
+ #filters #account{max-width:clamp(160px,34cqi,240px)}
+}
+@media(prefers-color-scheme:dark){
+ :root[data-platform=macos]{
+   --canvas:#202023;--side:#28282b;--tint:rgb(38 38 42 / .72);
+   --ink:#f5f5f7;--text:#d4d4d9;--nav-ink:#e1e1e5;--muted:#aeafb7;
+   --header:#303034;--line:#414147;--rule:#35353b;--selected:#45454b;--hover:#3b3b41;
+   --field:#303035;--field-edge:#54545b;--field-hover:#3a3a40;--row-hover:#2c2d31;
+   --switch-track:#616167;--tile:#56565c;--teal:#22b3ce;--accent:#65d6e7;--focus:#328cff;
+   --pale:#173a41;--green:#72d68c;--amber:#ffc16f;--red:#ff8686
+ }
+ .mini,.strip,.pMeter,.pRank i,.pShare i,.cmpTrack{background:#40474c}
+ .kpi .metric:hover:after{background:rgb(255 255 255 / .025)}
+ .notice,.mergeNote,.signalStrip,.flag.orange{background:#42331e;border-color:#634522;color:var(--amber)}
+ #error:not(:empty){background:#4a2527;color:var(--red)}
+ .flag.violet{background:#392e4d;color:#d7bcfa}
+ .pLevel0{background:#36373c}
+ .pLevel1{background:#184955}
+ .pLevel2{background:#11697b}
+ .pLevel3{background:#0a8da6}
+ .pLevel4{background:#36c4db}
+ #projectCalendar .pDay.pLevel4{color:#082932}
+ .day.other{color:#929299}
+ .day.pastreset{background:#193d48;color:#92e2f2}
+ .day.nextreset{background:#1c3929;color:#86df9e}
+ .tip,#projectNumberTip{background:#45454a;color:#fff;border:var(--hairline) solid #606066}
+ .overlay::backdrop{background:rgb(0 0 0 / .4)}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+ html[data-material] .sidebar{background:var(--side)!important}
+}
+:root[data-contrast]{--muted:var(--text);--line:var(--field-edge);--rule:var(--field-edge);--hairline:1px}
+html[data-contrast] :is(.control,.panel,.syncControls,.navlist button[aria-pressed=true]){box-shadow:inset 0 0 0 1px var(--muted)}
+@media(prefers-contrast:more){
+ :root[data-platform=macos]{--muted:var(--text);--line:var(--field-edge);--rule:var(--field-edge);--hairline:1px}
+}
+html[data-reduce-motion]{--rail-time:0ms;--move-time:0ms;--lift:0px;--pop-scale:1}
+html[data-reduce-motion] :is(.navlist,.measured):before,
+html[data-reduce-motion] :is(.kpis,.projectKpis):after{transition:none}

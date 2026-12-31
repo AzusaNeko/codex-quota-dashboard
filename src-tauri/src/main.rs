@@ -20,6 +20,8 @@ use tauri::{
 };
 mod placement;
 mod platform;
+#[cfg(target_os = "macos")]
+mod macos_dashboard;
 #[cfg(windows)]
 mod widget;
 const TITLE: &str = "Codex 额度看板";
@@ -408,6 +410,11 @@ fn record_bounds(layout: &mut Value, width: f64, height: f64, maximized: bool) {
     }
 }
 fn remember_dashboard(a: &AppHandle, w: &tauri::WebviewWindow) {
+    // A separate macOS Space is not the window's restored desktop size.
+    #[cfg(target_os = "macos")]
+    if w.is_fullscreen().unwrap_or(false) {
+        return;
+    }
     if w.is_minimized().unwrap_or(true) {
         return;
     }
@@ -527,6 +534,18 @@ fn expand(app: &AppHandle, cmd: &str) {
                 .initialization_script("window.__quotaTitlebar = true;")
                 .data_directory(state.dir.join("WebView2"));
         }
+        #[cfg(target_os = "macos")]
+        {
+            // Keep the titled NSWindow and its standard buttons. Only the
+            // WebView's content rect extends through the transparent title.
+            builder = builder
+                .decorations(true)
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true)
+                .traffic_light_position(tauri::LogicalPosition::new(18., 16.))
+                .transparent(true)
+                .initialization_script("window.__quotaMacOS = true;");
+        }
         let result = builder.build();
         if let Ok(w) = result {
             let handle = a.clone();
@@ -537,6 +556,14 @@ fn expand(app: &AppHandle, cmd: &str) {
                         fold(&handle, false);
                     }
                 }
+                #[cfg(target_os = "macos")]
+                WindowEvent::ScaleFactorChanged { .. } => {
+                    // Moving between Retina and non-Retina displays need
+                    // not change the logical size of the WebView.
+                    if let Some(w) = handle.get_webview_window("main") {
+                        let _ = macos_dashboard::update(w, false);
+                    }
+                }
                 WindowEvent::Resized(_) => {
                     let Some(w) = handle.get_webview_window("main") else {
                         return;
@@ -545,6 +572,8 @@ fn expand(app: &AppHandle, cmd: &str) {
                         return;
                     }
                     if w.is_minimized().unwrap_or(false) {
+                        // The yellow traffic light keeps the native miniwindow.
+                        #[cfg(not(target_os = "macos"))]
                         fold(&handle, false);
                     } else {
                         // Cache resize events in memory. Only persist when folding or exiting.
@@ -742,6 +771,14 @@ async fn ui(window: tauri::WebviewWindow, op: String, args: Vec<Value>) -> Resul
     }
     if window.label() != "main" {
         return Err("window".into());
+    }
+    #[cfg(target_os = "macos")]
+    match op.as_str() {
+        "ready" => return macos_dashboard::update(window, true),
+        "macMetrics" => return macos_dashboard::update(window, false),
+        "macDoubleClick" => return macos_dashboard::double_click(window),
+        "macDrag" => return window.start_dragging().map(|_| Value::Null).map_err(|e| e.to_string()),
+        _ => {}
     }
     match op.as_str(){
   "ready"=>{show_ready(&a);log_test(&a,"dashboard ready");}

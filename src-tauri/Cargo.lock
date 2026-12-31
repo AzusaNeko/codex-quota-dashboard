@@ -518,6 +518,9 @@ name = "codex-quota"
 version = "2.1.0"
 dependencies = [
  "mac-notification-sys",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "open",
  "rfd",
  "rusty-leveldb",
@@ -528,6 +531,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-winrt-notification",
  "tempfile",
+ "window-vibrancy",
  "windows-sys 0.61.2",
  "winreg 0.55.0",
 ]
