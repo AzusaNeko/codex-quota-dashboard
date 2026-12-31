@@ -19,6 +19,9 @@ on:
         default: false
 permissions:
   contents: read
+env:
+  # Scope this exception to one version. Later releases default to all platforms.
+  MAC_ONLY_VERSION: '2.1.1'
 concurrency:
   group: quota-desktop-release
   cancel-in-progress: false
@@ -31,6 +34,7 @@ jobs:
       build: ${{ steps.version.outputs.build }}
       matrix: ${{ steps.version.outputs.matrix }}
       with_mac: ${{ steps.version.outputs.with_mac }}
+      mac_only: ${{ steps.version.outputs.mac_only }}
       complete_mac: ${{ steps.version.outputs.complete_mac }}
       source_sha: ${{ steps.version.outputs.source_sha }}
     steps:
@@ -50,6 +54,13 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then [[ "$GITHUB_REF_NAME" == "v$version" ]]; fi
           windows='{"target":"win-x64","os":"windows-2025","arch":"x64","ext":"exe"}'
           macs='{"target":"mac-arm64","os":"macos-15","arch":"arm64","ext":"dmg"},{"target":"mac-x64","os":"macos-26-intel","arch":"x64","ext":"dmg"}'
+          mac_only=false
+          if [[ "$version" == "$MAC_ONLY_VERSION" ]]; then
+            [[ "${{ inputs.complete_mac }}" != true ]]
+            [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "${{ inputs.include_mac }}" == true ]]
+            mac_only=true
+          fi
+          echo "mac_only=$mac_only" >> "$GITHUB_OUTPUT"
           if [[ "${{ inputs.complete_mac }}" == true ]]; then
             # Build only the published source. The signing/publishing code stays on main.
             [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]
@@ -69,7 +80,10 @@ jobs:
             exit 0
           fi
           echo "source_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "${{ inputs.include_mac }}" == true ]]; then
+          if [[ "$mac_only" == true ]]; then
+            echo "matrix={\"include\":[$macs]}" >> "$GITHUB_OUTPUT"
+            echo 'with_mac=true' >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "${{ inputs.include_mac }}" == true ]]; then
             echo "matrix={\"include\":[$windows,$macs]}" >> "$GITHUB_OUTPUT"
             echo 'with_mac=true' >> "$GITHUB_OUTPUT"
           else
@@ -156,6 +170,7 @@ jobs:
       contents: write
     env:
       WITH_MAC: ${{ needs.version.outputs.with_mac }}
+      MAC_ONLY: ${{ needs.version.outputs.mac_only }}
       COMPLETE_MAC: ${{ needs.version.outputs.complete_mac }}
       SOURCE_SHA: ${{ needs.version.outputs.source_sha }}
       VERSION: ${{ needs.version.outputs.version }}
@@ -173,7 +188,7 @@ jobs:
           RELEASE_KEY: ${{ secrets.CODEX_QUOTA_RELEASE_KEY }}
         shell: bash
         run: |
-          if [[ "$COMPLETE_MAC" == "true" ]]; then
+          if [[ "$COMPLETE_MAC" == "true" || "$MAC_ONLY" == "true" ]]; then
             node sign-ci.cjs dist --mac-only
           elif [[ "$WITH_MAC" == "true" ]]; then
             node sign-ci.cjs dist
@@ -198,7 +213,12 @@ jobs:
             node sign-ci.cjs --check-bridge dist/update.json
           fi
           platform=Windows
-          if [[ "$WITH_MAC" == "true" ]]; then
+          if [[ "$MAC_ONLY" == "true" ]]; then
+            platform=macOS
+            # All installed clients read their signed channel from /releases/latest.
+            gh release download --pattern update-win-x64.json -D dist
+            node check-mac-only.cjs dist
+          elif [[ "$WITH_MAC" == "true" ]]; then
             platform="Windows & macOS"
           else
             # Keep existing clients pointed to the previous Mac release.
@@ -209,7 +229,11 @@ jobs:
           cd dist
           shopt -s nullglob
           installers=(*.exe)
-          if [[ "$WITH_MAC" == "true" ]]; then
+          if [[ "$MAC_ONLY" == "true" ]]; then
+            [[ ${#installers[@]} -eq 0 ]]
+            installers=(*.dmg)
+            [[ ${#installers[@]} -eq 2 ]]
+          elif [[ "$WITH_MAC" == "true" ]]; then
             installers+=(*.dmg)
             [[ ${#installers[@]} -eq 3 ]]
           else
@@ -225,6 +249,9 @@ jobs:
           gh release upload "$tag" "${installers[@]}" ./*.json SHA256SUMS.txt --clobber
           rid=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[]|select(.tag_name==\"$tag\" and .draft==true)|.id")
           gh api "repos/$GITHUB_REPOSITORY/releases/$rid" > "$RUNNER_TEMP/assets.json"
+          if [[ "$MAC_ONLY" == "true" ]]; then
+            jq -e '.draft and (.assets | length == 7)' "$RUNNER_TEMP/assets.json" >/dev/null
+          fi
           for file in "${installers[@]}" *.json SHA256SUMS.txt; do
             local_hash=$(sha256sum "$file" | cut -d' ' -f1)
             jq -e --arg n "$file" --arg h "sha256:$local_hash" '.assets[] | select(.name==$n and .digest==$h and .state=="uploaded")' "$RUNNER_TEMP/assets.json" >/dev/null

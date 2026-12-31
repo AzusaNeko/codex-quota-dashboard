@@ -807,6 +807,52 @@ test('Idle merge never crosses accounts, plans, genuine usage or a fixed reset b
  const genuine=summarize({rows:[official(-1,99,end-1800),z(0)],meta:{updated:origin}});
  assert.equal(genuine.accounts[0].length,2);assert.equal(genuine.accounts[0][0].pc,0);
 });
+test('Mac-only staging verifies both DMGs and keeps both Windows channels byte-identical',t=>{
+ const {checkMacOnly}=require('./check-mac-only.cjs');
+ const {version}=require('./package.json');
+ const dir=fs.mkdtempSync(path.join(process.env.QUOTA_TEST_PARENT||os.tmpdir(),'quota-mac-stage-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');
+ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+ const file=name=>path.join(dir,name);
+ const put=(name,buf)=>fs.writeFileSync(file(name),buf);
+ function sign(target,v,buf){
+   const payload=JSON.stringify({product:'CodexQuota-'+target.key,version:v,bytes:buf.length,sha256:sha(buf)});
+   return Buffer.from(JSON.stringify({payload,signature:crypto.sign(null,Buffer.from(payload),privateKey).toString('base64')}));
+ }
+ const previous='2.1.0',exe=Buffer.from('prior Windows installer');
+ const winManifest=sign(win,previous,exe),bridge=sign(win,'1.4.0',Buffer.from('legacy installer'));
+ const assets=Object.entries({'update-win-x64.json':winManifest,'update.json':bridge,[filename(previous,win)]:exe})
+   .map(([name,data])=>({name,state:'uploaded',size:data.length,digest:'sha256:'+sha(data)}));
+ const latest={tag_name:'v'+previous,draft:false,prerelease:false,assets};
+ const verify=()=>checkMacOnly({dir,key:publicKey,bridgeKey:publicKey,release:()=>latest});
+ put('update-win-x64.json',winManifest);put('update.json',bridge);
+ for(const arch of ['arm64','x64']){
+   const target=channelFor('darwin',arch),image=Buffer.from('DMG '+arch);
+   put(filename(version,target),image);put('update-'+target.key+'.json',sign(target,version,image));
+ }
+ assert.equal(verify(),previous);
+ assert.deepEqual(fs.readFileSync(file('update-win-x64.json')),winManifest);
+ assert.deepEqual(fs.readFileSync(file('update.json')),bridge);
+ put(filename(version,win),exe);
+ assert.throws(verify,/Expected two DMGs/);
+ fs.unlinkSync(file(filename(version,win)));
+ put('update-win-x64.json',sign(win,version,exe));
+ assert.throws(verify,/Unexpected published asset/);
+ put('update-win-x64.json',winManifest);
+ put('update.json',Buffer.concat([bridge,Buffer.from('\n')]));
+ assert.throws(verify,/Unexpected published asset/);
+ put('update.json',bridge);
+ const oldSize=assets[2].size;assets[2].size++;
+ assert.throws(verify,/Unexpected published asset/);
+ assets[2].size=oldSize;
+ latest.tag_name='v'+version;
+ assert.throws(verify,/newer release/);
+ latest.tag_name='v'+previous;
+ put(filename(version,channelFor('darwin','arm64')),Buffer.from('invalid'));
+ assert.throws(verify,/Invalid signed DMG/);
+});
+
 test('Completing a Windows release checks both DMGs before switching Mac channels',t=>{
  const {complete}=require('./complete-mac.cjs');
  const {version}=require('./package.json');

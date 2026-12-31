@@ -1,25 +1,22 @@
-## Codex 额度看板 2.1.0
+## Codex 额度看板 2.1.1 · macOS
 
-### 项目用量
+本次更新适用于 Apple 芯片和 Intel Mac。Windows 继续使用 2.1.0，无需重新安装。
 
-- 选择 Token 用量、请求次数或缓存命中率，同一张日历会更新色阶和排名，保留选中的项目、模型与时间范围。点日期可查看当日明细和项目排名。
-- 点指标下方的圆形箭头，展开新增输入、输出、缓存写入和缓存命中。将鼠标停在数字上可查看完整数值。缓存命中率平时显示两位小数，悬停、详情和 CSV 保留四位。
-- 缓存写入量取自日志的独立计数字段，不重复计入总量。日志未提供时显示「—」，明确为零才显示 0。
+### Mac 版变化
 
-### 界面与悬浮窗
-
-- 启用飞燕图标。Windows 版将窗口控制按钮整合到看板顶栏，修复窄窗口侧栏遮挡、最小化后窗口变小和悬浮条不可见的问题。窗口已占满工作区时，双击顶栏也能正确切换最大化和还原图标。
-- 在「设置与更新」调整悬浮窗背景、透明度及文字颜色。可选择标准、减少或关闭界面动效。背景模糊效果取决于系统支持。
-- 额度概览增加今日累计和下次重置，重置日历和同模型对比可从顶栏打开。改进刚归零时连续零用量读数的合并显示。
+- 侧栏和页面标题延伸到窗口顶部，隐藏重复的产品名。保留系统原生红黄绿按钮，展开或收起侧栏时为它们留出空间。
+- 在标题或顶部空白处拖动窗口，双击按系统标题栏偏好操作。点击红色按钮收起看板并继续后台统计，黄色按钮最小化，绿色按钮保留系统全屏和窗口管理功能。
+- 调整字体、数字、筛选控件、表格和弹窗。侧栏可使用系统半透明材质，支持深色模式、增强对比度、减少透明度和减少动态效果。
+- 优化小窗口下的日期轴、项目日历和明细滚动。账号选择器显示可读的套餐名称，长名称可悬停查看。统计口径与历史数据保持不变。
 
 ### 下载与升级
 
 | 设备 | 安装包 |
 | --- | --- |
-| Windows x64 | [CodexQuota-2.1.0-win-x64.exe](https://github.com/AzusaNeko/codex-quota-dashboard/releases/download/v2.1.0/CodexQuota-2.1.0-win-x64.exe) |
-| Mac（Apple 芯片） | [CodexQuota-2.1.0-mac-arm64.dmg](https://github.com/AzusaNeko/codex-quota-dashboard/releases/download/v2.1.0/CodexQuota-2.1.0-mac-arm64.dmg) |
-| Mac（Intel） | [CodexQuota-2.1.0-mac-x64.dmg](https://github.com/AzusaNeko/codex-quota-dashboard/releases/download/v2.1.0/CodexQuota-2.1.0-mac-x64.dmg) |
+| Mac（Apple 芯片） | [CodexQuota-2.1.1-mac-arm64.dmg](https://github.com/AzusaNeko/codex-quota-dashboard/releases/download/v2.1.1/CodexQuota-2.1.1-mac-arm64.dmg) |
+| Mac（Intel） | [CodexQuota-2.1.1-mac-x64.dmg](https://github.com/AzusaNeko/codex-quota-dashboard/releases/download/v2.1.1/CodexQuota-2.1.1-mac-x64.dmg) |
+| Windows x64（维持 2.1.0） | [CodexQuota-2.1.0-win-x64.exe](https://github.com/AzusaNeko/codex-quota-dashboard/releases/download/v2.1.0/CodexQuota-2.1.0-win-x64.exe) |
 
-可在「设置与更新」中检查更新。手动升级前请先从悬浮条或托盘菜单退出旧版。沿用原有本地数据和偏好，首次启动会重新读取本机日志补建计量索引，可能比平时稍慢。
+Mac 用户可在「设置与更新」检查更新，或下载对应的 DMG。替换前，请从菜单栏图标的右键菜单选择「退出看板」，再打开镜像，将 Codex Quota 拖入「应用程序」。原有数据和偏好会保留。
 
-Mac 需要 macOS 13.5 或更高版本。打开镜像后，将 Codex Quota 拖入「应用程序」替换旧版。Mac 安装包使用临时签名（ad hoc），未使用 Apple Developer ID 签名或公证，系统可能阻止打开。Windows 安装包未使用 Authenticode 证书。各平台的应用内更新均验证签名清单和 SHA-256。
+需要 macOS 13.5 或更高版本。应用内更新会验证签名清单与 SHA-256。DMG 中的应用使用临时签名（ad hoc），未经 Apple Developer ID 签名和公证。系统可能阻止打开，请遵循 [Apple 安全说明](https://support.apple.com/zh-cn/102445) 和设备管理要求。

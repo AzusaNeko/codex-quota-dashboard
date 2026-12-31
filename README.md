@@ -14,7 +14,7 @@ A Windows and macOS desktop widget and local dashboard for Codex usage. Compare 
 | Apple 芯片 Mac | `-mac-arm64.dmg` | 打开镜像，将 Codex Quota 拖入「应用程序」 |
 | Intel Mac | `-mac-x64.dmg` | 同上 |
 
-1. 从 Releases 选择对应安装包，无需单独安装 Node.js。Mac 版使用 ad hoc 签名，暂未经过 Apple Developer ID 签名和公证，Gatekeeper 可能阻止打开。请遵循 [Apple 安全说明](https://support.apple.com/102445) 和设备管理要求。
+1. 从 Releases 的下载表选择对应安装包，无需单独安装 Node.js。部分版本只更新一个平台，下载表会链接到另一个平台仍在使用的正式安装包。Mac 版使用 ad hoc 签名，暂未经过 Apple Developer ID 签名和公证，Gatekeeper 可能阻止打开。请遵循 [Apple 安全说明](https://support.apple.com/102445) 和设备管理要求。
 2. 在 Windows 双击桌面「Codex 额度看板」，在 Mac 打开「应用程序」中的 Codex Quota。拖动调整悬浮条位置，双击用量区域展开，点击日期打开重置日历。青色为根据本机记录推算的重置日，绿色虚线为预计下次重置日。
 3. 在「设置与更新」里选择是否随系统登录启动。右键悬浮条可切换置顶、紧凑模式、恢复位置或退出。每次启动悬浮条默认置顶。临时取消置顶后，点看板右上角「恢复置顶」即可重新置顶并收起看板。最小化、关闭主窗口或从托盘右键菜单收起看板会保留本次取消置顶的状态。
 4. 选择账号分组和套餐，在图表或表格中点击一个周期查看有效样本、跳过的百分点、模型明细及按日用量。导出范围跟随当前筛选。
@@ -177,6 +177,7 @@ $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
 同步提高 package.json、src-tauri/Cargo.toml 和 src-tauri/tauri.conf.json 的版本号，刷新 Cargo.lock 并推送到 main。新版本默认构建 Windows x64、Apple 芯片 Mac 和 Intel Mac。所有目标通过测试后才签署更新清单，校验草稿附件摘要后再公开发布。只有发布任务可写入正式版，密钥仅提供给签名步骤。
 
 - 若 Mac 暂时无法构建，需要先发 Windows，确保当前版本还没有正式发布，准备好 Windows 版发布说明，手动运行工作流并取消 `include_mac`。此时保留上一版已签名的 Mac 更新清单。
+- 仅发布 Mac 时，在 `.github/workflows/desktop.yml` 中将 `MAC_ONLY_VERSION` 设为本次完整版本号，并在发布说明中保留原 Windows 下载链接。匹配此版本的构建只生成两份 DMG，校验并原样沿用 Windows 更新清单和旧版兼容入口。后续版本号不同，默认恢复全平台构建。
 - 如需为最新的 Windows 正式版补发 Mac，在 main 上保持相同版本号，更新 RELEASE.md 中的下载说明，手动同时选中 `include_mac` 和 `complete_mac`。此模式只从已发布标签的原始提交构建两个 DMG。校验两个镜像后才替换 Mac 清单和 SHA256SUMS.txt，保留 Windows 安装包和签名清单。若上传中断，可重试失败的发布任务以复用同一批镜像。
 
 1.4.0 是一次性迁移版本。它的 update.json 由原 Windows 发布者在本地签署，供 1.3.x 客户端升级。之后的版本自动沿用该兼容入口。1.4.0 及更新的客户端使用独立的 update-win-x64.json、update-mac-arm64.json、update-mac-x64.json，公钥在 ci-public.pem。请保留 1.4.0 的附件。
