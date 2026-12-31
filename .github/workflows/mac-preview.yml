@@ -1,5 +1,5 @@
 name: macOS preview (artifacts only)
-run-name: Mac preview 8ecbb86 · Apple silicon + Intel
+run-name: Mac preview 8ecbb86 · Apple silicon on macOS 26
 on:
   push:
     branches: ['preview/macos-8ecbb86-c498']
@@ -20,8 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: arm64, os: macos-15 }
-          - { arch: x64, os: macos-26-intel }
+          - { arch: arm64, os: macos-26 }
     env:
       ARCH: ${{ matrix.arch }}
     steps:
