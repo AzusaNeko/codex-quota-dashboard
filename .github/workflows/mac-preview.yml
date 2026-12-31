@@ -1,0 +1,88 @@
+name: macOS preview (artifacts only)
+run-name: Mac preview 8ecbb86 · Apple silicon + Intel
+on:
+  push:
+    branches: ['preview/macos-8ecbb86-c498']
+    paths: ['.github/workflows/mac-preview.yml', '.github/mac-preview/**']
+permissions:
+  contents: read
+env:
+  SOURCE_SHA: 8ecbb86a9269000c095c1cfcbea152c231104226
+  MACOSX_DEPLOYMENT_TARGET: '13.5'
+  CARGO_TERM_COLOR: never
+jobs:
+  preview:
+    if: github.repository == 'AzusaNeko/codex-quota-dashboard' && github.ref == 'refs/heads/preview/macos-8ecbb86-c498'
+    name: DMG + AppKit (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, os: macos-15 }
+          - { arch: x64, os: macos-26-intel }
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Isolate the preview harness and check out the exact app commit
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$SOURCE_SHA" "$GITHUB_SHA"
+          cp -R .github/mac-preview "$RUNNER_TEMP/preview-tools"
+          git checkout --detach "$SOURCE_SHA"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test -z "$(git status --porcelain)"
+          sw_vers
+          uname -m
+          echo "App revision $SOURCE_SHA"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.20.0'
+          package-manager-cache: false
+      - name: Native build tools and project tests
+        run: |
+          set -euo pipefail
+          test "$(node -p 'process.arch')" = "$ARCH"
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          cargo --version
+          node --test dashboard.test.cjs
+      - name: Build and verify the mounted app, native window and reopen
+        run: |
+          set -euo pipefail
+          bash build-mac.sh "$ARCH"
+          version=$(node -p 'require("./package.json").version')
+          mkdir -p preview
+          name="CodexQuota-$version-preview-8ecbb86-mac-$ARCH.dmg"
+          cp "dist/CodexQuota-$version-mac-$ARCH.dmg" "preview/$name"
+          (cd preview && shasum -a 256 "$name" | tee SHA256SUMS.txt)
+          echo "### $name" >> "$GITHUB_STEP_SUMMARY"
+          echo "App commit: $SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+          cat preview/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        id: package
+        with:
+          name: CodexQuota-preview-8ecbb86-mac-${{ matrix.arch }}
+          path: preview/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Check the standard AppKit buttons in both sidebar states
+        if: always() && hashFiles('dist/web/bridge.js') != ''
+        timeout-minutes: 10
+        run: bash "$RUNNER_TEMP/preview-tools/window.sh"
+      - name: Upload window evidence from the offline Demo fixture
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: AppKit-window-8ecbb86-${{ matrix.arch }}
+          path: |
+            window-proof/*.png
+            window-proof/metrics.log
+          if-no-files-found: warn
+          retention-days: 14
