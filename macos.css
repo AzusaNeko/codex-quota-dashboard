@@ -23,6 +23,8 @@ html[data-motion=standard]:not([data-reduce-motion]) main{transition:opacity 150
 html[data-motion=standard][data-suspended] main{opacity:.93}
 html[data-platform=macos] body.compactRail{--rail:var(--mac-compact)}
 html,body,.workspace{background:var(--canvas)}
+/* Even a short empty/loading state must mask the effect behind the window. */
+.workspace{min-height:100vh}
 html[data-material]:not([data-solid],[data-contrast]),
 html[data-material]:not([data-solid],[data-contrast]) body{background:transparent}
 html[data-material]:not([data-solid],[data-contrast]) .sidebar{background:var(--tint)}
